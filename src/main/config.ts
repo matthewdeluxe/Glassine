@@ -1,5 +1,6 @@
 import { parse } from 'smol-toml';
 import type { Config } from '../shared';
+import { THEMES } from '../themes';
 
 export const ACTIONS = ['new_tab', 'close_pane', 'split_right', 'split_down', 'focus_left', 'focus_right', 'focus_up', 'focus_down',
   'next_tab', 'prev_tab', 'zoom_pane', 'broadcast', 'search', 'palette', 'copy', 'paste', 'font_bigger', 'font_smaller', 'font_reset',
@@ -22,12 +23,8 @@ export function defaults(mac: boolean): Config {
   return {
     font_family: 'JetBrainsMono NFM', font_size: 13, scrollback: 10000,
     opacity: 0.75, blur: 'acrylic', default_profile: '', quick_hotkey: 'Alt+`',
-    cursor_style: 'bar', copy_on_select: false, paste_warning: true, confirm_close: true, shell_integration: true, ssh_hosts: true,
-    theme: { // Catppuccin Mocha
-      background: '#1e1e2e', foreground: '#cdd6f4', cursor: '#f5e0dc', selectionBackground: '#585b70',
-      black: '#45475a', red: '#f38ba8', green: '#a6e3a1', yellow: '#f9e2af', blue: '#89b4fa', magenta: '#f5c2e7', cyan: '#94e2d5', white: '#bac2de',
-      brightBlack: '#585b70', brightRed: '#f38ba8', brightGreen: '#a6e3a1', brightYellow: '#f9e2af', brightBlue: '#89b4fa', brightMagenta: '#f5c2e7', brightCyan: '#94e2d5', brightWhite: '#a6adc8',
-    },
+    line_height: 1, cursor_style: 'bar', cursor_blink: true, copy_on_select: false, paste_warning: true, confirm_close: true, shell_integration: true, ssh_hosts: true,
+    theme_name: 'Catppuccin Mocha', theme: { ...THEMES['Catppuccin Mocha'] },
     keys: defaultKeys(mac), profiles: [],
   };
 }
@@ -40,6 +37,11 @@ export function loadConfig(text: string, mac: boolean): { config: Config; error?
   catch (e) { return { config, error: `config.toml: ${(e as Error).message.split('\n')[0]}` }; }
   const bad: string[] = [];
   const out = config as unknown as Record<string, unknown>;
+  // The preset goes in first so that [theme] entries override it.
+  if (typeof user.theme_name === 'string') {
+    if (Object.hasOwn(THEMES, user.theme_name)) config.theme = { ...THEMES[user.theme_name] };
+    else { bad.push('theme_name'); delete user.theme_name; }
+  }
   for (const [k, v] of Object.entries(user)) {
     const d = out[k];
     if (d === undefined) bad.push(k);
@@ -53,6 +55,7 @@ export function loadConfig(text: string, mac: boolean): { config: Config; error?
   }
   config.opacity = Math.min(1, Math.max(0.3, config.opacity));
   config.font_size = Math.min(48, Math.max(6, config.font_size));
+  config.line_height = Math.min(2, Math.max(1, config.line_height));
   config.scrollback = Math.min(200000, Math.max(0, config.scrollback));
   if (!['bar', 'block', 'underline'].includes(config.cursor_style)) { bad.push('cursor_style'); config.cursor_style = 'bar'; }
   if (!['acrylic', 'mica', 'none'].includes(config.blur)) { bad.push('blur'); config.blur = 'acrylic'; }
@@ -65,6 +68,9 @@ export const TEMPLATE = `# Saved changes apply immediately. Remove the leading #
 # blur = "acrylic"          # "acrylic", "mica" or "none" (blur needs Windows 11 22H2 or later)
 # font_family = "JetBrainsMono NFM"
 # font_size = 13
+# line_height = 1.0         # 1.0 to 2.0
+# theme_name = "Catppuccin Mocha"  # or Macchiato, Frappé, Latte
+# cursor_blink = true
 # scrollback = 10000
 # cursor_style = "bar"      # "bar", "block" or "underline"
 # default_profile = ""      # a profile name, e.g. "PowerShell", "Command Prompt"
@@ -88,3 +94,24 @@ export const TEMPLATE = `# Saved changes apply immediately. Remove the leading #
 # args = ["admin@prod.example.com"]
 # color = "#e06c75"
 `;
+
+/** Settings the settings screen may write. */
+export const EDITABLE = ['font_family', 'font_size', 'line_height', 'theme_name', 'opacity', 'blur', 'cursor_style', 'cursor_blink',
+  'default_profile', 'quick_hotkey', 'copy_on_select', 'paste_warning', 'confirm_close', 'shell_integration'];
+
+/** Sets one top-level key, keeping the rest of the file (comments included) as it was. */
+export function setValue(text: string, key: string, value: string | number | boolean): string {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const table = lines.findIndex(l => /^\s*\[/.test(l));
+  const top = table < 0 ? lines.length : table;
+  const find = (re: RegExp) => lines.slice(0, top).findIndex(l => re.test(l));
+  let at = find(new RegExp(`^\\s*${key}\\s*=`));
+  if (at < 0) at = find(new RegExp(`^\\s*#\\s*${key}\\s*=`));
+  const comment = at < 0 ? '' : /\s+#[^"']*$/.exec(lines[at].replace(/^\s*#/, ''))?.[0] ?? '';
+  const line = `${key} = ${JSON.stringify(value)}${comment}`;
+  if (at >= 0) lines[at] = line;
+  else if (table >= 0) lines.splice(table, 0, line, '');
+  else lines.splice(lines[lines.length - 1] === '' ? lines.length - 1 : lines.length, 0, line);
+  return lines.join(eol);
+}

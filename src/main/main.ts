@@ -1,10 +1,10 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, screen, shell, type IpcMainEvent, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeTheme, screen, shell, type IpcMainEvent, type WebContents } from 'electron';
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import * as pty from 'node-pty';
-import { loadConfig, TEMPLATE } from './config';
+import { EDITABLE, loadConfig, setValue, TEMPLATE } from './config';
 import { detectProfiles } from './profiles';
 import { integrate } from './shellint';
 import type { Config, Init, Profile } from '../shared';
@@ -57,6 +57,12 @@ function applyEffects(w: BrowserWindow, blur = config.blur) {
   } else if (mac) {
     w.setVibrancy(blur === 'none' ? null : 'under-window');
   }
+}
+
+/** The blur material and native controls follow light or dark to match the terminal theme. */
+function applyTheme() {
+  const n = parseInt(config.theme.background.slice(1, 7), 16);
+  nativeTheme.themeSource = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 140 ? 'light' : 'dark';
 }
 
 function createWindow(isQuick = false): BrowserWindow {
@@ -114,7 +120,10 @@ function registerHotkey() {
 function reload() {
   readConfig();
   registerHotkey();
+  applyTheme();
   for (const w of BrowserWindow.getAllWindows()) {
+    const isQuick = !!(w as BrowserWindow & { isQuick?: boolean }).isQuick;
+    if (win32 && !isQuick) w.setTitleBarOverlay({ color: '#00000000', symbolColor: config.theme.foreground, height: 32 });
     applyEffects(w);
     w.webContents.send('config', init(!!(w as BrowserWindow & { isQuick?: boolean }).isQuick));
   }
@@ -171,7 +180,19 @@ ipcMain.on('copy', (_e, text: string) => clipboard.writeText(text));
 ipcMain.handle('paste', () => clipboard.readText());
 ipcMain.on('open-link', (_e, url: string) => { if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); });
 ipcMain.on('open-settings', () => shell.openPath(configPath()).then(err => { if (err) shell.showItemInFolder(configPath()); }));
-ipcMain.on('set-blur', (_e, blur: Config['blur']) => { config.blur = blur; for (const w of BrowserWindow.getAllWindows()) applyEffects(w); });
+ipcMain.handle('set-setting', (_e, key: string, value: unknown) => {
+  if (!EDITABLE.includes(key) || typeof value !== typeof config[key as keyof Config]) return 'Unknown setting';
+  try {
+    const text = readFileSync(configPath(), 'utf8');
+    const broken = loadConfig(text, mac).error;
+    // Editing a file that does not parse could make it worse.
+    if (broken && !broken.startsWith('config.toml: ignored')) return broken;
+    writeFileSync(configPath(), setValue(text, key, value as string | number | boolean));
+  } catch (err) {
+    return `Could not save settings: ${(err as Error).message}`;
+  }
+  reload();
+});
 ipcMain.on('admin-window', () => { if (win32 && !elevated) openAdminWindow(); });
 ipcMain.on('close-window', e => BrowserWindow.fromWebContents(e.sender)?.close());
 ipcMain.on('menu', (e, hasSelection: boolean) => {
@@ -206,6 +227,7 @@ else {
       clearTimeout(timer); timer = setTimeout(reload, 200);
     });
     registerHotkey();
+    applyTheme();
     createWindow();
     app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
   });

@@ -96,6 +96,23 @@ assert.match(await page.locator('#toast').textContent(), /opacity/);
 await page.waitForTimeout(300);
 await shot('reload.png');
 
+// Settings screen: changes apply at once and are written to the file, comments intact.
+await page.keyboard.press('Escape');
+await page.keyboard.press('Control+,');
+await page.locator('.settings').waitFor();
+await page.locator('#set-theme_name').selectOption('Catppuccin Latte');
+await page.locator('[aria-label="Opacity"]').fill('0.5');
+await page.locator('#set-cursor_style').selectOption('block');
+await page.locator('#set-copy_on_select').check();
+await page.waitForTimeout(600);
+await shot('settings.png');
+const saved = await readFile(join(data, 'config.toml'), 'utf8');
+for (const line of ['theme_name = "Catppuccin Latte"', 'opacity = 0.5', 'cursor_style = "block"', 'copy_on_select = true', 'font_size = 18'])
+  assert.ok(saved.includes(line), line);
+assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--solid')), '#eff1f5');
+await page.getByRole('button', { name: 'Done' }).click();
+assert.equal(await page.locator('.settings').count(), 0);
+
 assert.deepEqual(errors, []);
 await app.close();
 console.log('e2e passed');

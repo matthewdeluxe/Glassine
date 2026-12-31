@@ -1,5 +1,7 @@
-First Windows release.
+Adds a settings screen (Ctrl+, or right-click, Settings).
 
-- `Glassine-*-win-x64.exe` installs per user; `.zip` is portable.
-- Unsigned build: choose "More info" then "Run anyway" if SmartScreen appears.
-- Blur needs Windows 11 22H2 or later.
+- Theme (four Catppuccin flavors), background blur, opacity
+- Font (any installed monospace font), size, line height, cursor
+- Default shell, hotkey, copy on select, paste and close warnings
+
+`Glassine-*-win-x64.exe` installs or upgrades per user; `.zip` is portable. Unsigned build.

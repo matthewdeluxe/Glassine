@@ -12,7 +12,7 @@ A terminal for Windows, with macOS planned. Built on Electron, xterm.js and node
 - Multi-line paste warning
 - Administrator sessions open in their own window with a red title bar (command palette or right-click)
 - Shell integration (PowerShell and CMD): new splits keep the working directory, jump between prompts, failed-command marks (PowerShell)
-- TOML settings that apply on save
+- Settings screen (Ctrl+,) for theme, blur, opacity, font, size, cursor and behavior, saved to a TOML file that also applies on save
 
 ## Install
 
@@ -50,6 +50,6 @@ Node 22 or later.
 
 ## Not yet
 
-Session restore, font ligatures, inline images, a settings window, code signing and auto-update.
+Session restore, font ligatures, inline images, code signing and auto-update.
 
 Bundled font: JetBrains Mono Nerd Font, SIL Open Font License (`assets/fonts/OFL.txt`).

@@ -31,6 +31,18 @@ test('config merges over defaults and reports bad values', () => {
   assert.equal(C.loadConfig(uncommented, false).error, undefined);
 });
 
+test('saving a setting keeps comments and stays above tables', () => {
+  let t = C.setValue(C.TEMPLATE, 'opacity', 0.5);
+  assert.match(t, /^opacity = 0\.5 +# 0\.3 to 1\.0$/m);
+  t = C.setValue(t, 'opacity', 0.6);
+  assert.equal(t.match(/^opacity/gm).length, 1);
+  t = C.setValue('[keys]\r\nsplit_right = "ctrl+alt+d"\r\n', 'font_family', 'Cascadia "Mono"');
+  assert.equal(C.loadConfig(t, false).config.font_family, 'Cascadia "Mono"');
+  assert.equal(C.loadConfig(t, false).config.keys.split_right, 'ctrl+alt+d');
+  assert.equal(C.loadConfig(C.setValue('', 'theme_name', 'Catppuccin Latte'), false).config.theme.background, '#eff1f5');
+  assert.equal(C.loadConfig('theme_name = "Catppuccin Latte"\n[theme]\nbackground = "#000000"', false).config.theme.background, '#000000');
+});
+
 test('ssh config hosts skip wildcards and option-like names', () => {
   assert.deepEqual(P.sshHosts('Host a b\n  HostName x\nHost *\nhost=web-1\nHost -oProxyCommand=x !neg'), ['a', 'b', 'web-1']);
 });

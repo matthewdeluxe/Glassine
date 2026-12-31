@@ -56,7 +56,16 @@ await page.waitForTimeout(1500);
 await page.keyboard.press('Control+Shift+E');
 await page.waitForTimeout(3000);
 assert.equal((await run(`cd > "${join(data, 'cmdcwd')}"`, 'cmdcwd')).toLowerCase(), sub.toLowerCase());
+// Settings screen: installed fonts are offered and a change reaches config.toml.
+await page.keyboard.press('Control+,');
+await page.locator('#set-font_family option', { hasText: 'Consolas' }).waitFor({ state: 'attached', timeout: 15000 });
+await page.locator('#set-blur').selectOption('mica');
+await page.locator('#set-font_family').selectOption('Consolas');
+await page.waitForTimeout(1500);
+assert.match(read('config.toml'), /^blur = "mica"/m);
+assert.match(read('config.toml'), /^font_family = "Consolas"/m);
 await page.screenshot({ path: 'smoke.png' });
+await page.getByRole('button', { name: 'Done' }).click();
 await page.keyboard.type('exit\n');
 await page.waitForTimeout(1500);
 assert.deepEqual(errors, []);

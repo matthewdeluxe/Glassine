@@ -5,8 +5,9 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { layout, neighbor, panes as paneIds, remove, split, type Dir, type Node } from './layout';
+import { settingsPanel } from './settings';
 import type { Api } from '../main/preload';
-import type { Init, Profile } from '../shared';
+import type { Config, Init, Profile } from '../shared';
 
 declare global { interface Window { term: Api } }
 const api = window.term;
@@ -57,7 +58,7 @@ async function createPane(tab: Tab, profileId: string, cwd?: string): Promise<Pa
   const profile = state.profiles.find(p => p.id === profileId)
     ?? state.profiles.find(p => p.name === c.default_profile) ?? state.profiles[0];
   const term = new Terminal({
-    allowProposedApi: true, allowTransparency: true, cursorBlink: true, cursorStyle: c.cursor_style, scrollback: c.scrollback,
+    allowProposedApi: true, allowTransparency: true, cursorBlink: c.cursor_blink, lineHeight: c.line_height, cursorStyle: c.cursor_style, scrollback: c.scrollback,
     fontFamily: fontFamily(), fontSize: c.font_size + fontDelta, theme: theme(),
     ...(state.platform === 'win32' ? { windowsPty: { backend: 'conpty' as const, buildNumber: 22621 } } : {}),
     linkHandler: { activate: (e, url) => { if (e.ctrlKey || e.metaKey) api.openLink(url); } },
@@ -265,7 +266,7 @@ async function paste(p = focused()) {
   p.term.paste(text);
 }
 
-function closeOverlay() { const o = $('#overlay'); o.hidden = true; o.replaceChildren(); o.onmousedown = null; }
+function closeOverlay() { const o = $('#overlay'); o.hidden = true; o.replaceChildren(); o.onmousedown = null; o.classList.remove('clear'); }
 
 function confirmBox(message: string, preview: string, okLabel: string) {
   return new Promise<boolean>(resolve => {
@@ -293,7 +294,7 @@ function confirmBox(message: string, preview: string, okLabel: string) {
 const LABELS: Record<string, string> = {
   split_right: 'Split right', split_down: 'Split down', close_pane: 'Close pane', zoom_pane: 'Zoom pane', broadcast: 'Broadcast input to all panes in tab',
   search: 'Find in scrollback', copy: 'Copy', paste: 'Paste', clear: 'Clear scrollback', prompt_prev: 'Previous prompt', prompt_next: 'Next prompt',
-  font_bigger: 'Bigger font', font_smaller: 'Smaller font', font_reset: 'Reset font size', toggle_blur: 'Toggle background blur', settings: 'Open settings (config.toml)',
+  font_bigger: 'Bigger font', font_smaller: 'Smaller font', font_reset: 'Reset font size', toggle_blur: 'Toggle background blur', settings: 'Settings',
 };
 
 function palette() {
@@ -346,6 +347,37 @@ const searchOpts = { decorations: { matchBackground: '#665c2e', activeMatchBackg
 function openSearch() { $('#search').hidden = false; searchInput().focus(); searchInput().select(); }
 function closeSearch() { $('#search').hidden = true; focused().search.clearDecorations(); focused().term.focus(); }
 
+function applyConfig() {
+  const c = state.config;
+  applyStyle();
+  for (const p of panes.values()) Object.assign(p.term.options, {
+    fontFamily: fontFamily(), fontSize: c.font_size + fontDelta, lineHeight: c.line_height, theme: theme(),
+    cursorStyle: c.cursor_style, cursorBlink: c.cursor_blink, scrollback: c.scrollback,
+  });
+  fitAll();
+}
+
+async function saveSetting(key: keyof Config, value: string | number | boolean) {
+  const error = await api.setSetting(key, value);
+  if (error) toast(error);
+}
+
+function openSettings() {
+  const o = $('#overlay');
+  const close = () => { closeOverlay(); focused().term.focus(); };
+  o.replaceChildren(settingsPanel({
+    state: () => state,
+    preview: (key, value) => { (state.config as unknown as Record<string, unknown>)[key] = value; applyConfig(); },
+    save: saveSetting,
+    openFile: () => api.openSettings(),
+    close,
+  }));
+  o.onmousedown = e => { if (e.target === o) close(); };
+  o.classList.add('clear');
+  o.hidden = false;
+  o.querySelector('select')!.focus();
+}
+
 function zoomFont(delta: number) {
   fontDelta = delta;
   for (const p of panes.values()) p.term.options.fontSize = state.config.font_size + fontDelta;
@@ -386,11 +418,8 @@ function action(name: string, arg?: string) {
     case 'font_reset': return zoomFont(0);
     case 'prompt_prev': return jumpPrompt(-1);
     case 'prompt_next': return jumpPrompt(1);
-    case 'toggle_blur':
-      state.config.blur = state.config.blur === 'none' ? 'acrylic' : 'none';
-      api.setBlur(state.config.blur);
-      return applyStyle();
-    case 'settings': return api.openSettings();
+    case 'toggle_blur': return void saveSetting('blur', state.config.blur === 'none' ? 'acrylic' : 'none');
+    case 'settings': return openSettings();
   }
 }
 
@@ -445,9 +474,7 @@ async function main() {
   });
   api.onConfig((next: Init) => {
     state = next;
-    applyStyle();
-    for (const p of panes.values()) Object.assign(p.term.options, { fontFamily: fontFamily(), fontSize: state.config.font_size + fontDelta, theme: theme(), cursorStyle: state.config.cursor_style, scrollback: state.config.scrollback });
-    fitAll();
+    applyConfig();
     if (next.configError) toast(next.configError);
   });
   api.onAction(action);
