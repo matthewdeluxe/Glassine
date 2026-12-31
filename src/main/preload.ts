@@ -16,6 +16,7 @@ const api = {
   openSettings: () => ipcRenderer.send('open-settings'),
   setBlur: (blur: string) => ipcRenderer.send('set-blur', blur),
   menu: (hasSelection: boolean) => ipcRenderer.send('menu', hasSelection),
+  adminWindow: () => ipcRenderer.send('admin-window'),
   closeWindow: () => ipcRenderer.send('close-window'),
   onData: on('data'), onExit: on('exit'), onConfig: on('config'), onAction: on('action'),
 };

@@ -34,6 +34,8 @@ const ps = (expr, file) => run(`Set-Content -Encoding utf8 -LiteralPath '${join(
 
 await page.locator('.pane').first().waitFor();
 await page.waitForTimeout(8000);
+// GitHub's Windows runners are elevated, so this run must be marked as such.
+assert.equal(await page.locator('#title').textContent(), 'Glassine — Administrator');
 for (const shell of ['New tab: PowerShell', 'New tab: Windows PowerShell']) {
   await command(shell);
   const tag = shell.length;

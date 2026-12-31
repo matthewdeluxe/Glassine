@@ -299,6 +299,7 @@ function palette() {
   const items = [
     ...state.profiles.map(p => ({ label: `New tab: ${p.name}`, key: '', run: () => newTab(p.id) })),
     ...state.profiles.map(p => ({ label: `Split with: ${p.name}`, key: '', run: () => splitPane('row', p.id) })),
+    ...(state.platform === 'win32' && !state.elevated ? [{ label: 'New administrator window', key: '', run: () => api.adminWindow() }] : []),
     ...Object.entries(LABELS).map(([a, label]) => ({ label, key: state.config.keys[a], run: () => action(a) })),
   ];
   const o = $('#overlay');
@@ -422,8 +423,9 @@ function handleKey(e: KeyboardEvent): boolean {
 
 async function main() {
   state = await api.init();
-  document.title = state.appName;
-  $('#title').textContent = state.appName;
+  document.title = state.elevated ? `${state.appName} — Administrator` : state.appName;
+  $('#title').textContent = document.title;
+  document.body.classList.toggle('admin', state.elevated);
   document.body.classList.toggle('quick', state.quick);
   applyStyle();
   // xterm measures glyphs once, so the bundled font has to be ready first.

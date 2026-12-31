@@ -1,4 +1,5 @@
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, screen, shell, type IpcMainEvent, type WebContents } from 'electron';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -14,6 +15,22 @@ const win32 = process.platform === 'win32';
 // Lets tests and portable installs keep settings somewhere else.
 if (process.env.TERM_USER_DATA) app.setPath('userData', process.env.TERM_USER_DATA);
 
+// Elevated instances are separate windows: their own single-instance lock and browser data, same settings file.
+const system32 = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+const elevated = win32 && (() => {
+  try { execFileSync(join(system32, 'fltmc.exe'), [], { stdio: 'ignore', windowsHide: true, timeout: 3000 }); return true; } catch { return false; }
+})();
+const configDir = app.getPath('userData');
+if (elevated) app.setPath('userData', join(configDir, 'admin'));
+
+function openAdminWindow() {
+  const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const args = app.isPackaged ? '' : ` -ArgumentList ${quote(`"${app.getAppPath()}"`)}`;
+  execFile(join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    ['-NoProfile', '-Command', `Start-Process -FilePath ${quote(process.execPath)}${args} -Verb RunAs`],
+    { windowsHide: true }, () => { /* the user declined the UAC prompt */ });
+}
+
 let config: Config, configError: string | undefined, profiles: Profile[];
 let quick: BrowserWindow | undefined;
 const paneCounts = new Map<number, number>();
@@ -21,7 +38,7 @@ interface Session { proc: pty.IPty; owner: WebContents; unacked: number; paused:
 const sessions = new Map<number, Session>();
 let nextId = 1;
 
-const configPath = () => join(app.getPath('userData'), 'config.toml');
+const configPath = () => join(configDir, 'config.toml');
 
 function readConfig() {
   let text = '';
@@ -30,7 +47,7 @@ function readConfig() {
   profiles = detectProfiles(process.platform, process.env, homedir(), config);
 }
 
-const init = (quickWindow: boolean): Init => ({ appName: APP_NAME, platform: process.platform, config, profiles, quick: quickWindow, configError });
+const init = (quickWindow: boolean): Init => ({ appName: APP_NAME, platform: process.platform, config, profiles, quick: quickWindow, elevated, configError });
 
 /** Blur is drawn by the OS behind the page; without blur, plain transparency is a whole-window opacity on Windows. */
 function applyEffects(w: BrowserWindow, blur = config.blur) {
@@ -155,6 +172,7 @@ ipcMain.handle('paste', () => clipboard.readText());
 ipcMain.on('open-link', (_e, url: string) => { if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); });
 ipcMain.on('open-settings', () => shell.openPath(configPath()).then(err => { if (err) shell.showItemInFolder(configPath()); }));
 ipcMain.on('set-blur', (_e, blur: Config['blur']) => { config.blur = blur; for (const w of BrowserWindow.getAllWindows()) applyEffects(w); });
+ipcMain.on('admin-window', () => { if (win32 && !elevated) openAdminWindow(); });
 ipcMain.on('close-window', e => BrowserWindow.fromWebContents(e.sender)?.close());
 ipcMain.on('menu', (e, hasSelection: boolean) => {
   const act = (action: string, arg?: string) => () => e.sender.send('action', action, arg);
@@ -169,6 +187,7 @@ ipcMain.on('menu', (e, hasSelection: boolean) => {
     { type: 'separator' },
     { label: 'Command Palette…', click: act('palette') },
     { label: 'Settings', click: act('settings') },
+    ...(win32 && !elevated ? [{ label: 'New Administrator Window', click: openAdminWindow }] : []),
   ]).popup({ window: BrowserWindow.fromWebContents(e.sender)! });
 });
 
@@ -177,11 +196,12 @@ else {
   app.on('second-instance', () => { createWindow(); });
   app.whenReady().then(() => {
     mkdirSync(app.getPath('userData'), { recursive: true });
+    mkdirSync(configDir, { recursive: true });
     if (!existsSync(configPath())) writeFileSync(configPath(), TEMPLATE);
     readConfig();
     Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
     let timer: NodeJS.Timeout | undefined;
-    watch(app.getPath('userData'), (_t, file) => {
+    watch(configDir, (_t, file) => {
       if (file && file !== 'config.toml') return;
       clearTimeout(timer); timer = setTimeout(reload, 200);
     });

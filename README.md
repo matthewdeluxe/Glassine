@@ -10,6 +10,7 @@ A terminal for Windows, with macOS planned. Built on Electron, xterm.js and node
 - JetBrains Mono Nerd Font bundled, Catppuccin Mocha by default; your shell profile (Starship, oh-my-posh) loads as usual
 - Command palette, scrollback search, global drop-down terminal
 - Multi-line paste warning
+- Administrator sessions open in their own window with a red title bar (command palette or right-click)
 - Shell integration (PowerShell and CMD): new splits keep the working directory, jump between prompts, failed-command marks (PowerShell)
 - TOML settings that apply on save
 

@@ -9,4 +9,4 @@ export interface Config {
   keys: Record<string, string>;
   profiles: Partial<Profile>[];
 }
-export interface Init { appName: string; platform: string; config: Config; profiles: Profile[]; quick: boolean; configError?: string }
+export interface Init { appName: string; platform: string; config: Config; profiles: Profile[]; quick: boolean; elevated: boolean; configError?: string }
