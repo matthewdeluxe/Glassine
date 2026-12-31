@@ -1,0 +1,54 @@
+# Glassine
+
+A terminal for Windows, with macOS planned. Built on Electron, xterm.js and node-pty (ConPTY).
+
+## Features
+
+- PowerShell 7, Windows PowerShell, Command Prompt, WSL distributions, Git Bash, and hosts from `~/.ssh/config`
+- Tabs, split panes (resize, zoom, keyboard focus), and broadcast input
+- Acrylic or Mica blur and adjustable transparency, with a minimal title bar
+- JetBrains Mono Nerd Font bundled, Catppuccin Mocha by default; your shell profile (Starship, oh-my-posh) loads as usual
+- Command palette, scrollback search, global drop-down terminal
+- Multi-line paste warning
+- Shell integration (PowerShell and CMD): new splits keep the working directory, jump between prompts, failed-command marks (PowerShell)
+- TOML settings that apply on save
+
+## Install
+
+Download the installer or zip from [Releases](../../releases). The build is not code-signed, so Windows SmartScreen
+shows a warning on first run. Blur needs Windows 11 22H2 or later.
+
+## Shortcuts (Windows)
+
+| Action | Keys |
+| --- | --- |
+| Command palette | Ctrl+Shift+P |
+| New tab / close pane | Ctrl+Shift+T / Ctrl+Shift+W |
+| Split right / down | Ctrl+Shift+D / Ctrl+Shift+E |
+| Move between panes | Alt+Arrows |
+| Zoom pane / broadcast | Ctrl+Shift+Z / Ctrl+Shift+B |
+| Next tab / tab N | Ctrl+Tab / Ctrl+Alt+1–9 |
+| Find | Ctrl+Shift+F |
+| Previous / next prompt | Ctrl+Shift+Up / Down |
+| Toggle blur | Ctrl+Shift+U |
+| Settings | Ctrl+, |
+| Drop-down terminal (global) | Alt+` |
+| Open a link | Ctrl+Click |
+
+Settings live in `%APPDATA%\Glassine\config.toml`. With `blur = "none"`, `opacity` fades the whole window, text included.
+
+## Develop
+
+Node 22 or later.
+
+    npm ci
+    npm start          # run from source
+    npm test           # unit tests
+    npm run e2e        # drives the app (Linux: xvfb-run -a npm run e2e)
+    npm run dist:win   # installer and zip in release/
+
+## Not yet
+
+Session restore, font ligatures, inline images, a settings window, code signing and auto-update.
+
+Bundled font: JetBrains Mono Nerd Font, SIL Open Font License (`assets/fonts/OFL.txt`).

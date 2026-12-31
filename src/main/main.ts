@@ -1,0 +1,194 @@
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, screen, shell, type IpcMainEvent, type WebContents } from 'electron';
+import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import * as pty from 'node-pty';
+import { loadConfig, TEMPLATE } from './config';
+import { detectProfiles } from './profiles';
+import { integrate } from './shellint';
+import type { Config, Init, Profile } from '../shared';
+
+const APP_NAME = app.getName(); // productName in package.json
+const mac = process.platform === 'darwin';
+const win32 = process.platform === 'win32';
+// Lets tests and portable installs keep settings somewhere else.
+if (process.env.TERM_USER_DATA) app.setPath('userData', process.env.TERM_USER_DATA);
+
+let config: Config, configError: string | undefined, profiles: Profile[];
+let quick: BrowserWindow | undefined;
+const paneCounts = new Map<number, number>();
+interface Session { proc: pty.IPty; owner: WebContents; unacked: number; paused: boolean }
+const sessions = new Map<number, Session>();
+let nextId = 1;
+
+const configPath = () => join(app.getPath('userData'), 'config.toml');
+
+function readConfig() {
+  let text = '';
+  try { text = readFileSync(configPath(), 'utf8'); } catch { /* first run */ }
+  ({ config, error: configError } = loadConfig(text, mac));
+  profiles = detectProfiles(process.platform, process.env, homedir(), config);
+}
+
+const init = (quickWindow: boolean): Init => ({ appName: APP_NAME, platform: process.platform, config, profiles, quick: quickWindow, configError });
+
+/** Blur is drawn by the OS behind the page; without blur, plain transparency is a whole-window opacity on Windows. */
+function applyEffects(w: BrowserWindow, blur = config.blur) {
+  if (win32) {
+    w.setBackgroundMaterial(blur === 'none' ? 'none' : blur);
+    w.setOpacity(blur === 'none' ? Math.max(0.5, config.opacity) : 1);
+  } else if (mac) {
+    w.setVibrancy(blur === 'none' ? null : 'under-window');
+  }
+}
+
+function createWindow(isQuick = false): BrowserWindow {
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const w = new BrowserWindow({
+    width: isQuick ? area.width : 1000, height: isQuick ? Math.round(area.height * 0.45) : 640,
+    ...(isQuick ? { x: area.x, y: area.y, frame: false, skipTaskbar: true, alwaysOnTop: true, show: false } : {}),
+    minWidth: 400, minHeight: 240, title: APP_NAME,
+    titleBarStyle: isQuick ? undefined : 'hidden',
+    titleBarOverlay: !isQuick && !mac ? { color: '#00000000', symbolColor: config.theme.foreground, height: 32 } : undefined,
+    backgroundColor: win32 || mac ? '#00000000' : config.theme.background,
+    ...(mac ? { transparent: true } : {}),
+    autoHideMenuBar: true,
+    webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  (w as BrowserWindow & { isQuick?: boolean }).isQuick = isQuick;
+  applyEffects(w);
+  const wc = w.webContents, wcId = wc.id;
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', e => e.preventDefault());
+  w.on('close', e => {
+    const n = paneCounts.get(wcId) ?? 0;
+    if (config.confirm_close && n > 1 && !process.env.TERM_NO_CONFIRM) {
+      const choice = dialog.showMessageBoxSync(w, { type: 'warning', buttons: ['Close', 'Cancel'], defaultId: 1, cancelId: 1, message: `Close ${n} terminal sessions?` });
+      if (choice === 1) e.preventDefault();
+    }
+  });
+  w.on('closed', () => {
+    paneCounts.delete(wcId);
+    for (const [id, s] of sessions) if (s.owner === wc) { sessions.delete(id); try { s.proc.kill(); } catch { /* already gone */ } }
+    if (isQuick) quick = undefined;
+    // A hidden quick terminal must not keep the app running unseen.
+    else if (!BrowserWindow.getAllWindows().some(x => x !== quick)) quick?.destroy();
+  });
+  w.loadFile(join(__dirname, 'index.html'), { query: { quick: isQuick ? '1' : '0' } });
+  return w;
+}
+
+function toggleQuick() {
+  if (!quick) { quick = createWindow(true); quick.once('ready-to-show', () => quick?.show()); return; }
+  if (quick.isVisible() && quick.isFocused()) return quick.hide();
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  quick.setBounds({ x: area.x, y: area.y, width: area.width, height: Math.round(area.height * 0.45) });
+  quick.show(); quick.focus();
+}
+
+function registerHotkey() {
+  globalShortcut.unregisterAll();
+  if (!config.quick_hotkey) return;
+  let ok = false;
+  try { ok = globalShortcut.register(config.quick_hotkey, toggleQuick); } catch { /* invalid accelerator */ }
+  if (!ok) configError = `Could not register the hotkey ${config.quick_hotkey}; another app may own it.`;
+}
+
+function reload() {
+  readConfig();
+  registerHotkey();
+  for (const w of BrowserWindow.getAllWindows()) {
+    applyEffects(w);
+    w.webContents.send('config', init(!!(w as BrowserWindow & { isQuick?: boolean }).isQuick));
+  }
+}
+
+const sessionFor = (e: IpcMainEvent, id: number) => { const s = sessions.get(id); return s?.owner === e.sender ? s : undefined; };
+const isDir = (p?: string) => { try { return !!p && statSync(p).isDirectory(); } catch { return false; } };
+
+ipcMain.handle('init', e => init(!!(BrowserWindow.fromWebContents(e.sender) as BrowserWindow & { isQuick?: boolean }).isQuick));
+
+ipcMain.handle('spawn', (e, profileId: string, cols: number, rows: number, cwd?: string) => {
+  const p = profiles.find(x => x.id === profileId) ?? profiles.find(x => x.name === config.default_profile) ?? profiles[0];
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
+  Object.assign(env, { TERM_PROGRAM: APP_NAME, COLORTERM: 'truecolor' });
+  if (!win32) env.TERM = 'xterm-256color';
+  const args = integrate(p, env, config.shell_integration);
+  try {
+    const proc = pty.spawn(p.command, args, {
+      name: 'xterm-256color', cols, rows, env,
+      cwd: [cwd, p.cwd, homedir()].find(isDir),
+      ...(win32 ? { useConptyDll: true } : {}),
+    });
+    const id = nextId++;
+    const s: Session = { proc, owner: e.sender, unacked: 0, paused: false };
+    sessions.set(id, s);
+    proc.onData(data => {
+      if (s.owner.isDestroyed()) return;
+      s.unacked += data.length;
+      // Flow control: stop reading when the renderer falls behind.
+      if (!s.paused && s.unacked > 1_000_000) { s.paused = true; proc.pause(); }
+      s.owner.send('data', id, data);
+    });
+    proc.onExit(({ exitCode }) => { sessions.delete(id); if (!s.owner.isDestroyed()) s.owner.send('exit', id, exitCode); });
+    return { id, profile: p.id };
+  } catch (err) {
+    return { error: `Could not start ${p.name}: ${(err as Error).message}`, profile: p.id };
+  }
+});
+
+ipcMain.on('write', (e, id: number, data: string) => sessionFor(e, id)?.proc.write(data));
+ipcMain.on('resize', (e, id: number, cols: number, rows: number) => {
+  if (cols > 0 && rows > 0) try { sessionFor(e, id)?.proc.resize(cols, rows); } catch { /* exited */ }
+});
+ipcMain.on('ack', (e, id: number, n: number) => {
+  const s = sessionFor(e, id);
+  if (!s) return;
+  s.unacked = Math.max(0, s.unacked - n);
+  if (s.paused && s.unacked < 250_000) { s.paused = false; s.proc.resume(); }
+});
+ipcMain.on('kill', (e, id: number) => { const s = sessionFor(e, id); if (s) { sessions.delete(id); try { s.proc.kill(); } catch { /* exited */ } } });
+ipcMain.on('panes', (e, n: number) => paneCounts.set(e.sender.id, n));
+ipcMain.on('copy', (_e, text: string) => clipboard.writeText(text));
+ipcMain.handle('paste', () => clipboard.readText());
+ipcMain.on('open-link', (_e, url: string) => { if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); });
+ipcMain.on('open-settings', () => shell.openPath(configPath()).then(err => { if (err) shell.showItemInFolder(configPath()); }));
+ipcMain.on('set-blur', (_e, blur: Config['blur']) => { config.blur = blur; for (const w of BrowserWindow.getAllWindows()) applyEffects(w); });
+ipcMain.on('close-window', e => BrowserWindow.fromWebContents(e.sender)?.close());
+ipcMain.on('menu', (e, hasSelection: boolean) => {
+  const act = (action: string, arg?: string) => () => e.sender.send('action', action, arg);
+  Menu.buildFromTemplate([
+    { label: 'Copy', enabled: hasSelection, click: act('copy') },
+    { label: 'Paste', click: act('paste') },
+    { type: 'separator' },
+    { label: 'New Tab', submenu: profiles.map(p => ({ label: p.name, click: act('new_tab', p.id) })) },
+    { label: 'Split Right', click: act('split_right') },
+    { label: 'Split Down', click: act('split_down') },
+    { label: 'Close Pane', click: act('close_pane') },
+    { type: 'separator' },
+    { label: 'Command Palette…', click: act('palette') },
+    { label: 'Settings', click: act('settings') },
+  ]).popup({ window: BrowserWindow.fromWebContents(e.sender)! });
+});
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { createWindow(); });
+  app.whenReady().then(() => {
+    mkdirSync(app.getPath('userData'), { recursive: true });
+    if (!existsSync(configPath())) writeFileSync(configPath(), TEMPLATE);
+    readConfig();
+    Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    let timer: NodeJS.Timeout | undefined;
+    watch(app.getPath('userData'), (_t, file) => {
+      if (file && file !== 'config.toml') return;
+      clearTimeout(timer); timer = setTimeout(reload, 200);
+    });
+    registerHotkey();
+    createWindow();
+    app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+  });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('window-all-closed', () => { if (!mac) app.quit(); });
+}

@@ -1,0 +1,101 @@
+// Drives the real app (run under xvfb-run on Linux).
+import { _electron } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const data = mkdtempSync(join(tmpdir(), 'glassine-e2e-'));
+const app = await _electron.launch({ args: ['.', '--no-sandbox'], env: { ...process.env, SHELL: '/bin/bash', TERM_USER_DATA: data, TERM_NO_CONFIRM: '1' } });
+const page = await app.firstWindow();
+const errors = [];
+page.on('pageerror', e => errors.push(e.message));
+page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+const shot = n => process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, n) });
+const panes = () => page.locator('.tabview.active .pane');
+// The WebGL renderer draws to a canvas, so shell output is checked through files the shell writes.
+const { readFile } = await import('node:fs/promises');
+async function run(cmd, file) {
+  await page.keyboard.type(`${cmd} > ${join(data, file)}\n`);
+  for (let i = 0; i < 50; i++) {
+    const t = await readFile(join(data, file), 'utf8').catch(() => '');
+    if (t.endsWith('\n')) return t.trim();
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`no output from ${cmd}`);
+}
+
+await panes().first().waitFor();
+await page.waitForTimeout(1000);
+assert.equal(await page.locator('#title').textContent(), 'Glassine');
+assert.ok(await page.evaluate(() => document.fonts.check("13px 'JetBrainsMono NFM'")), 'font loaded');
+assert.equal(await run('echo $TERM_PROGRAM', 'a'), 'Glassine');
+assert.equal(await page.locator('#tabs').isVisible(), false);
+
+await page.keyboard.press('Control+Shift+D');
+await page.waitForTimeout(700);
+await page.keyboard.press('Control+Shift+E');
+await page.waitForTimeout(700);
+assert.equal(await panes().count(), 3);
+
+await page.keyboard.press('Control+Shift+B');
+await page.keyboard.type(`echo x >> ${join(data, 'all')}\n`);
+await page.waitForTimeout(800);
+assert.equal((await readFile(join(data, 'all'), 'utf8')).trim().split('\n').length, 3, 'broadcast reaches every pane');
+await page.keyboard.press('Control+Shift+B');
+
+await page.keyboard.type("printf '\\033]0;a title\\007'; printf '\\ue0b0 \\uf09b \\ue725 -> != ===\\n'; ls --color=always /\n");
+await page.waitForTimeout(500);
+await shot('panes.png');
+
+// Multi-line paste asks first, and Cancel sends nothing.
+await app.evaluate(({ clipboard }, f) => clipboard.writeText(`echo a >> ${f}\necho b >> ${f}\n`), join(data, 'paste'));
+await page.keyboard.press('Control+V');
+await page.locator('.box pre').waitFor();
+await shot('paste.png');
+await page.getByRole('button', { name: 'Cancel' }).click();
+await page.waitForTimeout(500);
+await assert.rejects(readFile(join(data, 'paste')));
+await page.keyboard.press('Control+V');
+await page.getByRole('button', { name: 'Paste' }).click();
+await page.keyboard.press('Enter');
+await page.waitForTimeout(700);
+assert.equal(await readFile(join(data, 'paste'), 'utf8'), 'a\nb\n');
+
+await page.keyboard.press('Control+Shift+Z');
+await page.waitForTimeout(300);
+assert.equal(await page.locator('.tabview.active .pane:visible').count(), 1);
+await page.keyboard.press('Control+Shift+Z');
+
+await page.keyboard.press('Control+Shift+P');
+await page.keyboard.type('new tab');
+await shot('palette.png');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(800);
+assert.equal(await page.locator('.tab').count(), 2);
+await page.keyboard.type('echo findme-123\n');
+await page.keyboard.press('Control+Shift+F');
+await page.keyboard.type('findme');
+await page.waitForTimeout(400);
+assert.match(await page.locator('#count').textContent(), /\/[1-9]/);
+await shot('search.png');
+await page.keyboard.press('Escape');
+
+// exit closes the tab; Ctrl+Shift+W closes panes.
+await page.keyboard.type('exit\n');
+await page.waitForTimeout(800);
+assert.equal(await panes().count(), 3);
+await page.keyboard.press('Control+Shift+W');
+await page.waitForTimeout(400);
+assert.equal(await panes().count(), 2);
+
+// Live config reload, including a bad value.
+writeFileSync(join(data, 'config.toml'), 'font_size = 18\nopacity = "x"\n');
+await page.locator('#toast:visible').waitFor({ timeout: 4000 });
+assert.match(await page.locator('#toast').textContent(), /opacity/);
+await page.waitForTimeout(300);
+await shot('reload.png');
+
+assert.deepEqual(errors, []);
+await app.close();
+console.log('e2e passed');
