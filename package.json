@@ -1,6 +1,6 @@
 {
   "name": "glassine",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "A terminal for Windows and macOS",
   "main": "dist/main.js",
   "scripts": {

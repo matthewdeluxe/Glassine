@@ -106,6 +106,7 @@ await page.locator('[aria-label="Opacity"]').fill('0.5');
 await page.locator('#set-cursor_style').selectOption('block');
 await page.waitForTimeout(600);
 await shot('settings.png');
+assert.equal(await page.locator('#stage').evaluate(e => getComputedStyle(e).opacity), '0', 'terminals are hidden behind settings');
 await page.getByRole('button', { name: 'Behavior' }).click();
 await page.locator('#set-copy_on_select').check();
 await shot('behavior.png');

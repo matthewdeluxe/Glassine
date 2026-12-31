@@ -1,3 +1,3 @@
-New application icon. Otherwise the same as 0.3.0: Windows 11 style settings and an initial window size.
+Fixes terminal text showing through the settings page. Includes the 0.3 changes: Windows 11 style settings, initial window size and a new icon.
 
 `Glassine-*-win-x64.exe` installs or upgrades per user; `.zip` is portable. Unsigned build.
