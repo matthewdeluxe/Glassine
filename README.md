@@ -1,22 +1,36 @@
+<p align="center"><img src="assets/icon.png" width="120" alt="Glassine icon"></p>
+
 # Glassine
 
-A terminal for Windows, with macOS planned. Built on Electron, xterm.js and node-pty (ConPTY).
+A terminal for Windows, with macOS planned. Blur, tabs and split panes, PowerShell and Command Prompt, and a
+settings page that looks at home on Windows 11. Built on Electron, xterm.js and node-pty (ConPTY).
+
+**[Download the latest release](../../releases/latest)**
+
+![Glassine with PowerShell and Command Prompt in split panes](docs/terminal.png)
+
+| Settings | Command palette |
+| --- | --- |
+| ![Settings page](docs/settings.png) | ![Command palette](docs/palette.png) |
+
+<sub>Screenshots come from an automated Windows build, so they show the window contents without blur or caption buttons.</sub>
 
 ## Features
 
 - PowerShell 7, Windows PowerShell, Command Prompt, WSL distributions, Git Bash, and hosts from `~/.ssh/config`
 - Tabs, split panes (resize, zoom, keyboard focus), and broadcast input
 - Acrylic or Mica blur and adjustable transparency, with a minimal title bar
+- Initial window size in columns and rows
 - JetBrains Mono Nerd Font bundled, Catppuccin Mocha by default; your shell profile (Starship, oh-my-posh) loads as usual
 - Command palette, scrollback search, global drop-down terminal
 - Multi-line paste warning
 - Administrator sessions open in their own window with a red title bar (command palette or right-click)
 - Shell integration (PowerShell and CMD): new splits keep the working directory, jump between prompts, failed-command marks (PowerShell)
-- Settings screen (Ctrl+,) for theme, blur, opacity, font, size, cursor and behavior, saved to a TOML file that also applies on save
+- Windows 11 style settings page (Ctrl+,) for theme, blur, opacity, font, window size and behavior, saved to a TOML file that also applies when edited by hand
 
 ## Install
 
-Download the installer or zip from [Releases](../../releases). The build is not code-signed, so Windows SmartScreen
+Download the installer or zip from [Releases](../../releases/latest). The build is not code-signed, so Windows SmartScreen
 shows a warning on first run. Blur needs Windows 11 22H2 or later.
 
 ## Shortcuts (Windows)
