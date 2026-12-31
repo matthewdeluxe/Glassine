@@ -68,7 +68,8 @@ export function settingsPanel(host: Host) {
     // Keep a hand-edited value selectable instead of silently showing another.
     if (!options.some(o => o[0] === current)) options = [[current, current], ...options];
     s.append(...options.map(([v, text]) => new Option(text, v)));
-    s.onchange = () => host.save(key, s.value);
+    // Show the choice at once; the saved file catches up.
+    s.onchange = () => { host.preview(key, s.value); host.save(key, s.value); };
     syncs.push(() => { s.value = String(config()[key]); });
     card(title, description, key, s);
     return s;

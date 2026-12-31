@@ -61,6 +61,12 @@ assert.equal((await run(`cd > "${join(data, 'cmdcwd')}"`, 'cmdcwd')).toLowerCase
 await page.keyboard.press('Control+,');
 await page.locator('#set-font_family option', { hasText: 'Consolas' }).waitFor({ state: 'attached', timeout: 15000 });
 await page.locator('#set-blur').selectOption('mica');
+// Logged so a slow save on Windows shows up in the build output.
+for (const size of [14, 13]) {
+  const ms = await page.evaluate(async n => { const t = performance.now(); await window.term.setSetting('font_size', n); return Math.round(performance.now() - t); }, size);
+  console.log(`saving a setting took ${ms} ms`);
+  assert.ok(ms < 1000, `slow save: ${ms} ms`);
+}
 await page.locator('#set-font_family').selectOption('Consolas');
 await page.waitForTimeout(1500);
 assert.match(read('config.toml'), /^blur = "mica"/m);

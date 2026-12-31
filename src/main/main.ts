@@ -40,9 +40,11 @@ let nextId = 1;
 
 const configPath = () => join(configDir, 'config.toml');
 
+let configText: string | undefined;
+const readText = () => { try { return readFileSync(configPath(), 'utf8'); } catch { return ''; /* first run */ } };
+
 function readConfig() {
-  let text = '';
-  try { text = readFileSync(configPath(), 'utf8'); } catch { /* first run */ }
+  const text = configText = readText();
   ({ config, error: configError } = loadConfig(text, mac));
   profiles = detectProfiles(process.platform, process.env, homedir(), config);
 }
@@ -117,15 +119,20 @@ function registerHotkey() {
   if (!ok) configError = `Could not register the hotkey ${config.quick_hotkey}; another app may own it.`;
 }
 
+/** Applies an edited config file. Window-level work is redone only for the settings that changed. */
 function reload() {
+  // A save from the settings page is seen twice: directly, then by the file watcher.
+  if (readText() === configText) return;
+  const old = config;
   readConfig();
-  registerHotkey();
-  applyTheme();
+  if (config.quick_hotkey !== old.quick_hotkey) registerHotkey();
+  const recolored = config.theme.background !== old.theme.background || config.theme.foreground !== old.theme.foreground;
+  if (recolored) applyTheme();
   for (const w of BrowserWindow.getAllWindows()) {
     const isQuick = !!(w as BrowserWindow & { isQuick?: boolean }).isQuick;
-    if (win32 && !isQuick) w.setTitleBarOverlay({ color: '#00000000', symbolColor: config.theme.foreground, height: 32 });
-    applyEffects(w);
-    w.webContents.send('config', init(!!(w as BrowserWindow & { isQuick?: boolean }).isQuick));
+    if (recolored && win32 && !isQuick) w.setTitleBarOverlay({ color: '#00000000', symbolColor: config.theme.foreground, height: 32 });
+    if (config.blur !== old.blur || config.opacity !== old.opacity) applyEffects(w);
+    w.webContents.send('config', init(isQuick));
   }
 }
 

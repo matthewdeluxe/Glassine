@@ -21,6 +21,16 @@ export function wslDistros(out: Buffer): string[] {
     .filter(s => s && !s.startsWith('-') && !s.startsWith('docker-desktop'));
 }
 
+// wsl.exe can take seconds to answer and the call blocks the app, so ask once per run.
+let distros: string[] | undefined;
+function listDistros(wsl: string): string[] {
+  if (!distros) {
+    try { distros = wslDistros(execFileSync(wsl, ['-l', '-q'], { timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })); }
+    catch { distros = []; /* WSL not installed or not responding */ }
+  }
+  return distros;
+}
+
 export function detectProfiles(platform: string, env: NodeJS.ProcessEnv, home: string, config: Config): Profile[] {
   const list: Profile[] = [];
   const add = (name: string, command: string, args: string[], kind: Profile['kind'], color: string) =>
@@ -34,10 +44,7 @@ export function detectProfiles(platform: string, env: NodeJS.ProcessEnv, home: s
     add('Command Prompt', env.ComSpec ?? join(root, 'System32', 'cmd.exe'), [], 'cmd', COLORS.cmd);
     const wsl = join(root, 'System32', 'wsl.exe');
     if (existsSync(wsl)) {
-      try {
-        for (const d of wslDistros(execFileSync(wsl, ['-l', '-q'], { timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })))
-          add(`WSL: ${d}`, wsl, ['-d', d], 'wsl', COLORS.wsl);
-      } catch { /* WSL not installed or not responding */ }
+      for (const d of listDistros(wsl)) add(`WSL: ${d}`, wsl, ['-d', d], 'wsl', COLORS.wsl);
     }
     const gitBash = join(env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
     if (existsSync(gitBash)) add('Git Bash', gitBash, ['--login', '-i'], 'posix', COLORS.git);

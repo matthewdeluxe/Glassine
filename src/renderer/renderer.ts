@@ -361,15 +361,30 @@ const searchOpts = { decorations: { matchBackground: '#665c2e', activeMatchBackg
 function openSearch() { $('#search').hidden = false; searchInput().focus(); searchInput().select(); }
 function closeSearch() { $('#search').hidden = true; focused().search.clearDecorations(); focused().term.focus(); }
 
-function applyConfig() {
-  const c = state.config;
+const loadFont = (family: string) =>
+  Promise.all(['', 'bold ', 'italic ', 'italic bold '].map(style => document.fonts.load(`${style}13px '${family.replace(/'/g, '')}'`))).catch(() => {});
+
+/** Applies the settings to open panes, touching only what changed: every assignment makes xterm redraw its glyphs. */
+async function applyConfig() {
   applyStyle();
-  for (const p of panes.values()) Object.assign(p.term.options, {
+  panel?.update();
+  await loadFont(state.config.font_family);
+  const c = state.config;
+  const wanted = {
     fontFamily: fontFamily(), fontSize: c.font_size + fontDelta, lineHeight: c.line_height, theme: theme(),
     cursorStyle: c.cursor_style, cursorBlink: c.cursor_blink, scrollback: c.scrollback,
-  });
-  fitAll();
-  panel?.update();
+  };
+  let resized = false;
+  for (const p of panes.values()) {
+    const options = p.term.options as Record<string, unknown>;
+    for (const [key, value] of Object.entries(wanted)) {
+      if (JSON.stringify(options[key]) === JSON.stringify(value)) continue;
+      options[key] = value;
+      if (key === 'fontFamily') p.term.clearTextureAtlas();
+      if (key === 'fontFamily' || key === 'fontSize' || key === 'lineHeight') resized = true;
+    }
+  }
+  if (resized) fitAll();
 }
 
 async function saveSetting(key: keyof Config, value: string | number | boolean) {
@@ -384,7 +399,7 @@ function openSettings() {
   const close = () => { panel = undefined; closeOverlay(); focused().term.focus(); };
   panel = settingsPanel({
     state: () => state,
-    preview: (key, value) => { (state.config as unknown as Record<string, unknown>)[key] = value; applyConfig(); },
+    preview: (key, value) => { (state.config as unknown as Record<string, unknown>)[key] = value; void applyConfig(); },
     save: saveSetting,
     openFile: () => api.openSettings(),
     currentSize: () => { const { cols, rows } = focused().term; return { cols, rows }; },
@@ -492,7 +507,7 @@ async function main() {
   });
   api.onConfig((next: Init) => {
     state = next;
-    applyConfig();
+    void applyConfig();
     if (next.configError) toast(next.configError);
   });
   api.onAction(action);
