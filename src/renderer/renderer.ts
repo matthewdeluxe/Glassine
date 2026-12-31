@@ -182,7 +182,8 @@ function selectTab(tab: Tab) {
 function focusPane(key: number) {
   current.focused = key;
   for (const k of paneIds(current.root)) panes.get(k)!.el.classList.toggle('focused', k === key);
-  focused().term.focus();
+  // A deferred re-render must not take focus from the palette, paste dialog or find box.
+  if ($('#overlay').hidden && !$('#search').contains(document.activeElement)) focused().term.focus();
   renderTabs();
 }
 
