@@ -194,6 +194,16 @@ ipcMain.handle('set-setting', (_e, key: string, value: unknown) => {
   reload();
 });
 ipcMain.on('admin-window', () => { if (win32 && !elevated) openAdminWindow(); });
+// The renderer knows the cell size, so it asks for the pixel difference that gives the wanted grid.
+ipcMain.handle('grow-window', (e, dw: number, dh: number) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w || w === quick || w.isMaximized() || w.isFullScreen()) return false;
+  const area = screen.getDisplayMatching(w.getBounds()).workArea;
+  const [width, height] = w.getContentSize();
+  w.setContentSize(Math.min(area.width, width + Math.ceil(dw)), Math.min(area.height, height + Math.ceil(dh)));
+  w.center();
+  return true;
+});
 ipcMain.on('close-window', e => BrowserWindow.fromWebContents(e.sender)?.close());
 ipcMain.on('menu', (e, hasSelection: boolean) => {
   const act = (action: string, arg?: string) => () => e.sender.send('action', action, arg);

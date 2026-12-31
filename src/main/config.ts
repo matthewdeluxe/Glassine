@@ -23,7 +23,7 @@ export function defaults(mac: boolean): Config {
   return {
     font_family: 'JetBrainsMono NFM', font_size: 13, scrollback: 10000,
     opacity: 0.75, blur: 'acrylic', default_profile: '', quick_hotkey: 'Alt+`',
-    line_height: 1, cursor_style: 'bar', cursor_blink: true, copy_on_select: false, paste_warning: true, confirm_close: true, shell_integration: true, ssh_hosts: true,
+    line_height: 1, cursor_style: 'bar', cursor_blink: true, initial_cols: 120, initial_rows: 30, copy_on_select: false, paste_warning: true, confirm_close: true, shell_integration: true, ssh_hosts: true,
     theme_name: 'Catppuccin Mocha', theme: { ...THEMES['Catppuccin Mocha'] },
     keys: defaultKeys(mac), profiles: [],
   };
@@ -56,6 +56,8 @@ export function loadConfig(text: string, mac: boolean): { config: Config; error?
   config.opacity = Math.min(1, Math.max(0.3, config.opacity));
   config.font_size = Math.min(48, Math.max(6, config.font_size));
   config.line_height = Math.min(2, Math.max(1, config.line_height));
+  config.initial_cols = Math.round(Math.min(400, Math.max(40, config.initial_cols)));
+  config.initial_rows = Math.round(Math.min(150, Math.max(10, config.initial_rows)));
   config.scrollback = Math.min(200000, Math.max(0, config.scrollback));
   if (!['bar', 'block', 'underline'].includes(config.cursor_style)) { bad.push('cursor_style'); config.cursor_style = 'bar'; }
   if (!['acrylic', 'mica', 'none'].includes(config.blur)) { bad.push('blur'); config.blur = 'acrylic'; }
@@ -71,6 +73,8 @@ export const TEMPLATE = `# Saved changes apply immediately. Remove the leading #
 # line_height = 1.0         # 1.0 to 2.0
 # theme_name = "Catppuccin Mocha"  # or Macchiato, Frappé, Latte
 # cursor_blink = true
+# initial_cols = 120        # size of a new window, in characters
+# initial_rows = 30
 # scrollback = 10000
 # cursor_style = "bar"      # "bar", "block" or "underline"
 # default_profile = ""      # a profile name, e.g. "PowerShell", "Command Prompt"
@@ -96,7 +100,7 @@ export const TEMPLATE = `# Saved changes apply immediately. Remove the leading #
 `;
 
 /** Settings the settings screen may write. */
-export const EDITABLE = ['font_family', 'font_size', 'line_height', 'theme_name', 'opacity', 'blur', 'cursor_style', 'cursor_blink',
+export const EDITABLE = ['font_family', 'font_size', 'line_height', 'theme_name', 'initial_cols', 'initial_rows', 'opacity', 'blur', 'cursor_style', 'cursor_blink',
   'default_profile', 'quick_hotkey', 'copy_on_select', 'paste_warning', 'confirm_close', 'shell_integration'];
 
 /** Sets one top-level key, keeping the rest of the file (comments included) as it was. */

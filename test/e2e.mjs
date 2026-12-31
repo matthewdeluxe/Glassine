@@ -26,10 +26,11 @@ async function run(cmd, file) {
 }
 
 await panes().first().waitFor();
-await page.waitForTimeout(1000);
+await page.waitForTimeout(1500);
 assert.equal(await page.locator('#title').textContent(), 'Glassine');
 assert.ok(await page.evaluate(() => document.fonts.check("13px 'JetBrainsMono NFM'")), 'font loaded');
 assert.equal(await run('echo $TERM_PROGRAM', 'a'), 'Glassine');
+assert.equal(await run('stty size', 'size'), '30 120', 'new window has the initial size');
 assert.equal(await page.locator('#tabs').isVisible(), false);
 
 await page.keyboard.press('Control+Shift+D');
@@ -103,11 +104,18 @@ await page.locator('.settings').waitFor();
 await page.locator('#set-theme_name').selectOption('Catppuccin Latte');
 await page.locator('[aria-label="Opacity"]').fill('0.5');
 await page.locator('#set-cursor_style').selectOption('block');
-await page.locator('#set-copy_on_select').check();
 await page.waitForTimeout(600);
 await shot('settings.png');
+await page.getByRole('button', { name: 'Behavior' }).click();
+await page.locator('#set-copy_on_select').check();
+await shot('behavior.png');
+await page.getByRole('button', { name: 'Window', exact: true }).click();
+await page.locator('#set-initial_cols').fill('100');
+await page.locator('#set-initial_cols').press('Tab');
+await page.waitForTimeout(600);
+await shot('window.png');
 const saved = await readFile(join(data, 'config.toml'), 'utf8');
-for (const line of ['theme_name = "Catppuccin Latte"', 'opacity = 0.5', 'cursor_style = "block"', 'copy_on_select = true', 'font_size = 18'])
+for (const line of ['theme_name = "Catppuccin Latte"', 'opacity = 0.5', 'cursor_style = "block"', 'initial_cols = 100', 'copy_on_select = true', 'font_size = 18'])
   assert.ok(saved.includes(line), line);
 assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--solid')), '#eff1f5');
 await page.getByRole('button', { name: 'Done' }).click();

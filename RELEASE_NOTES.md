@@ -1,7 +1,6 @@
-Adds a settings screen (Ctrl+, or right-click, Settings).
+Settings redesigned in the Windows 11 style, and new windows open at a set size.
 
-- Theme (four Catppuccin flavors), background blur, opacity
-- Font (any installed monospace font), size, line height, cursor
-- Default shell, hotkey, copy on select, paste and close warnings
+- Appearance, Window and Behavior pages with a live preview
+- Initial window size in columns and rows (default 120 x 30)
 
 `Glassine-*-win-x64.exe` installs or upgrades per user; `.zip` is portable. Unsigned build.

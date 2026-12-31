@@ -48,14 +48,47 @@ pre { overflow: auto; max-height: 40vh; background: #0005; padding: 8px; border-
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.3); }
-#overlay.clear { background: transparent; justify-content: flex-end; padding: 40px 12px 12px; }
-.settings { width: min(400px, 94vw); max-height: 100%; }
-.settings h2 { font-size: 14px; }
-.settings h3 { grid-column: 1 / -1; font-size: 11px; text-transform: uppercase; opacity: .6; margin-top: 6px; }
-.form { display: grid; grid-template-columns: 1fr 1.3fr; gap: 7px 10px; align-items: center; overflow-y: auto; padding-right: 4px; }
-.form p { grid-column: 1 / -1; opacity: .6; font-size: 11px; }
-.form select, .form input:not([type]) { width: 100%; background: var(--solid); color: var(--fg); border: 1px solid #88888866; border-radius: 4px; padding: 3px 4px; font: inherit; }
-.form span { display: flex; align-items: center; gap: 8px; }
-.form input[type=range] { flex: 1; min-width: 0; width: auto; accent-color: var(--accent); }
-.form output { width: 42px; text-align: right; }
-.form input[type=checkbox] { width: auto; justify-self: start; accent-color: var(--accent); }
+/* Settings page, after the Windows 11 (WinUI) design. Light or dark follows the terminal theme. */
+.settings {
+  --page: rgba(32,32,32,.72); --card: rgba(255,255,255,.055); --stroke: rgba(0,0,0,.25); --ctl: rgba(255,255,255,.065); --ctl-stroke: rgba(255,255,255,.1);
+  --text: #fff; --dim: #c5c5c5; --acc: #60cdff; --on-acc: #000; --hover: rgba(255,255,255,.07); --solid-ctl: #2c2c2c;
+  display: flex; width: 100%; height: 100%; background: var(--page); color: var(--text); font: 14px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  .settings { --page: rgba(243,243,243,.82); --card: rgba(255,255,255,.75); --stroke: rgba(0,0,0,.07); --ctl: rgba(255,255,255,.8); --ctl-stroke: rgba(0,0,0,.1);
+    --text: #1b1b1b; --dim: #5d5d5d; --acc: #005fb8; --on-acc: #fff; --hover: rgba(0,0,0,.05); --solid-ctl: #fbfbfb; }
+}
+#overlay.page { top: 32px; padding: 0; background: none; align-items: stretch; }
+body.quick #overlay.page { top: 0; }
+.settings nav { width: 190px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 12px 8px; }
+.settings .gap { flex: 1; }
+.settings nav button { position: relative; text-align: left; padding: 8px 14px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: default; }
+.settings nav button:hover, .settings nav button.active { background: var(--hover); }
+.settings nav button.active::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--acc); }
+.settings main { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 24px 24px 12px; }
+.settings section { max-width: 760px; display: flex; flex-direction: column; gap: 4px; }
+.settings h2 { font-size: 26px; font-weight: 600; margin: 0 0 12px; }
+.card { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; padding: 10px 16px; background: var(--card); border: 1px solid var(--stroke); border-radius: 4px; }
+.card .text { display: flex; flex-direction: column; min-width: 0; }
+.card small { color: var(--dim); font-size: 12px; }
+.settings select, .settings input:not([type=range]):not(.toggle), .settings .btn { flex: none; width: 210px; height: 32px; padding: 0 10px; color: inherit; font: inherit; background: var(--ctl); border: 1px solid var(--ctl-stroke); border-bottom-color: rgba(128,128,128,.55); border-radius: 4px; }
+.settings option { background: var(--solid-ctl); color: var(--text); }
+.settings input[type=text]:focus, .settings input:not([type]):focus, .settings input[type=number]:focus { border-bottom: 2px solid var(--acc); }
+.settings :focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.settings .size { display: flex; align-items: center; gap: 8px; }
+.settings .size input { width: 90px; }
+.settings .slider { display: flex; align-items: center; gap: 12px; flex: none; }
+.settings output { color: var(--dim); }
+.settings input[type=range] { appearance: none; width: 170px; height: 20px; background: none; }
+.settings input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--acc) var(--fill), rgba(128,128,128,.55) var(--fill)); }
+.settings input[type=range]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--acc); border: 4px solid var(--solid-ctl); box-shadow: 0 0 0 1px var(--ctl-stroke); }
+.settings .toggle { appearance: none; flex: none; width: 40px; height: 20px; border-radius: 10px; border: 1px solid rgba(128,128,128,.8); position: relative; }
+.settings .toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--dim); transition: left .12s; }
+.settings .toggle:checked { background: var(--acc); border-color: var(--acc); }
+.settings .toggle:checked::after { left: 23px; background: var(--on-acc); }
+.preview { background: var(--bg); border: 1px solid var(--stroke); border-radius: 4px; padding: 14px 16px; margin-bottom: 8px; white-space: pre-wrap; overflow: hidden; }
+.preview i { display: inline-block; vertical-align: text-bottom; width: 2px; height: 1.2em; background: var(--accent); }
+.preview i.block { width: .6em; }
+.preview i.underline { width: .6em; height: 2px; vertical-align: baseline; }
+/* Hide the terminals behind the settings page; the window's own blur and opacity still show through it. */
+body:has(#overlay.page:not([hidden])) :is(#stage, #tabs) { visibility: hidden; }

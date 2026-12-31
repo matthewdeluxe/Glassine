@@ -125,7 +125,7 @@ function input(from: Pane, data: string) {
   for (const p of targets) if (p.id && !p.dead) api.write(p.id, data);
 }
 
-async function newTab(profileId = '', cwd?: string) {
+async function newTab(profileId = '', cwd?: string, initial = false) {
   const view = document.createElement('div');
   view.className = 'tabview';
   $('#stage').appendChild(view);
@@ -135,7 +135,21 @@ async function newTab(profileId = '', cwd?: string) {
   tab.focused = p.key;
   tabs.push(tab);
   selectTab(tab);
+  if (initial) await sizeToGrid(p);
   await start(p);
+}
+
+/** Resizes a new window so that its first terminal is the configured number of columns and rows. */
+async function sizeToGrid(p: Pane) {
+  const frame = () => new Promise(r => setTimeout(r, 80));
+  await frame();
+  for (let i = 0; i < 3; i++) {
+    p.fit.fit();
+    const box = p.el.querySelector('.xterm-screen')!.getBoundingClientRect();
+    const dc = state.config.initial_cols - p.term.cols, dr = state.config.initial_rows - p.term.rows;
+    if ((!dc && !dr) || !(await api.growWindow(dc * (box.width / p.term.cols), dr * (box.height / p.term.rows)))) return;
+    await frame();
+  }
 }
 
 async function splitPane(dir: Dir, profileId?: string) {
@@ -266,7 +280,7 @@ async function paste(p = focused()) {
   p.term.paste(text);
 }
 
-function closeOverlay() { const o = $('#overlay'); o.hidden = true; o.replaceChildren(); o.onmousedown = null; o.classList.remove('clear'); }
+function closeOverlay() { const o = $('#overlay'); o.hidden = true; o.replaceChildren(); o.onmousedown = null; o.classList.remove('page'); }
 
 function confirmBox(message: string, preview: string, okLabel: string) {
   return new Promise<boolean>(resolve => {
@@ -355,6 +369,7 @@ function applyConfig() {
     cursorStyle: c.cursor_style, cursorBlink: c.cursor_blink, scrollback: c.scrollback,
   });
   fitAll();
+  panel?.update();
 }
 
 async function saveSetting(key: keyof Config, value: string | number | boolean) {
@@ -362,20 +377,23 @@ async function saveSetting(key: keyof Config, value: string | number | boolean) 
   if (error) toast(error);
 }
 
+let panel: ReturnType<typeof settingsPanel> | undefined;
+
 function openSettings() {
   const o = $('#overlay');
-  const close = () => { closeOverlay(); focused().term.focus(); };
-  o.replaceChildren(settingsPanel({
+  const close = () => { panel = undefined; closeOverlay(); focused().term.focus(); };
+  panel = settingsPanel({
     state: () => state,
     preview: (key, value) => { (state.config as unknown as Record<string, unknown>)[key] = value; applyConfig(); },
     save: saveSetting,
     openFile: () => api.openSettings(),
+    currentSize: () => { const { cols, rows } = focused().term; return { cols, rows }; },
     close,
-  }));
-  o.onmousedown = e => { if (e.target === o) close(); };
-  o.classList.add('clear');
+  });
+  o.replaceChildren(panel.element);
+  o.classList.add('page');
   o.hidden = false;
-  o.querySelector('select')!.focus();
+  panel.focus();
 }
 
 function zoomFont(delta: number) {
@@ -491,7 +509,7 @@ async function main() {
   window.addEventListener('paste', e => { if ((e.target as HTMLElement).closest('.xterm')) { e.preventDefault(); e.stopPropagation(); paste(); } }, true);
   new ResizeObserver(() => fitAll()).observe($('#stage'));
 
-  await newTab();
+  await newTab('', undefined, !state.quick);
   if (state.configError) toast(state.configError);
 }
 main();

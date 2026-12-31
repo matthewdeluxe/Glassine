@@ -17,6 +17,7 @@ const api = {
   setSetting: (key: string, value: string | number | boolean): Promise<string | undefined> => ipcRenderer.invoke('set-setting', key, value),
   menu: (hasSelection: boolean) => ipcRenderer.send('menu', hasSelection),
   adminWindow: () => ipcRenderer.send('admin-window'),
+  growWindow: (dw: number, dh: number): Promise<boolean> => ipcRenderer.invoke('grow-window', dw, dh),
   closeWindow: () => ipcRenderer.send('close-window'),
   onData: on('data'), onExit: on('exit'), onConfig: on('config'), onAction: on('action'),
 };

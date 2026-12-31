@@ -36,6 +36,7 @@ await page.locator('.pane').first().waitFor();
 await page.waitForTimeout(8000);
 // GitHub's Windows runners are elevated, so this run must be marked as such.
 assert.equal(await page.locator('#title').textContent(), 'Glassine — Administrator');
+assert.equal(await ps('"$($Host.UI.RawUI.WindowSize.Width)x$($Host.UI.RawUI.WindowSize.Height)"', 'size'), '120x30', 'initial window size');
 for (const shell of ['New tab: PowerShell', 'New tab: Windows PowerShell']) {
   await command(shell);
   const tag = shell.length;
