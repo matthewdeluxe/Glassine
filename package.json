@@ -45,7 +45,8 @@
       "!node_modules/@xterm/**"
     ],
     "asarUnpack": [
-      "node_modules/node-pty/**"
+      "node_modules/node-pty/**",
+      "dist/blur.node"
     ],
     "npmRebuild": false,
     "directories": {

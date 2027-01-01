@@ -87,29 +87,38 @@ assert.equal(await page.locator('.settings').count(), 0);
 const closed = settings.waitForEvent('close');
 await settings.getByRole('button', { name: 'Done' }).click().catch(() => {});
 await closed;
-// What is really on screen: put a red window behind the terminal and read the pixels. Temporary probe.
-try {
-  await app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows()[0], b = w.getBounds();
-    globalThis.backdrop = new BrowserWindow({ ...b, frame: false, backgroundColor: '#ff0000', hasShadow: false });
-    setTimeout(() => { w.moveTop(); w.focus(); }, 500);
-  });
-  for (const material of [null, 'under-window', 'fullscreen-ui', 'hud', 'sidebar', 'under-page', 'menu', 'popover', 'header']) {
-    await app.evaluate(({ BrowserWindow }, m) => BrowserWindow.getAllWindows().find(w => w !== globalThis.backdrop).setVibrancy(m), material);
-    await page.waitForTimeout(1500);
-    const file = join(data, `screen-${material}.png`);
-    execFileSync('screencapture', ['-x', file]);
-    const seen = await app.evaluate(({ BrowserWindow, nativeImage, screen }, file) => {
-      const w = BrowserWindow.getAllWindows().find(w => w !== globalThis.backdrop), b = w.getBounds();
-      const image = nativeImage.createFromPath(file), scale = image.getSize().width / screen.getPrimaryDisplay().size.width;
-      const crop = image.crop({ x: Math.round((b.x + b.width / 2) * scale), y: Math.round((b.y + b.height * 0.75) * scale), width: 1, height: 1 });
-      const [blue, green, red] = crop.toBitmap();
-      return { rgb: [red, green, blue], png: image.resize({ width: 700 }).toPNG().toString('base64') };
-    }, file);
-    console.log(`PROBE ${material}: rgb ${seen.rgb}`);
-    if (material === null || material === 'under-window') console.log(`BEGIN screen-${material}\n${seen.png.match(/.{1,200}/g).join('\n')}\nEND screen-${material}`);
-  }
-} catch (e) { console.log(`PROBE failed: ${e.message}`); }
+// What is really on screen, with red and green stripes behind the terminal: both must show through, and blur
+// must smear them together. A screenshot of the page alone cannot tell.
+await app.evaluate(async ({ BrowserWindow }) => {
+  const terminal = BrowserWindow.getAllWindows()[0];
+  globalThis.backdrop = new BrowserWindow({ ...terminal.getBounds(), frame: false, hasShadow: false });
+  await globalThis.backdrop.loadURL('data:text/html,<body style="margin:0;height:100vh;background:repeating-linear-gradient(90deg,red 0 6px,lime 6px 12px)">');
+  terminal.moveTop();
+  terminal.focus();
+});
+async function behind(blur) {
+  await page.evaluate(b => window.term.setSetting('blur', b), blur);
+  await page.waitForTimeout(2000);
+  const file = join(data, `screen-${blur}.png`);
+  execFileSync('screencapture', ['-x', file]);
+  const seen = await app.evaluate(({ BrowserWindow, nativeImage, screen }, file) => {
+    const b = BrowserWindow.getAllWindows().find(w => w !== globalThis.backdrop).getBounds();
+    const image = nativeImage.createFromPath(file), scale = image.getSize().width / screen.getPrimaryDisplay().size.width;
+    // A short row of pixels in the empty part of the terminal.
+    const row = image.crop({ x: Math.round((b.x + b.width / 2) * scale), y: Math.round((b.y + b.height * 0.75) * scale), width: 48, height: 1 }).toBitmap();
+    const reds = [], greens = [];
+    for (let i = 0; i < row.length; i += 4) { greens.push(row[i + 1]); reds.push(row[i + 2]); }
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    return { red: mean(reds), green: mean(greens), contrast: Math.max(...reds) - Math.min(...reds), png: image.resize({ width: 700 }).toPNG().toString('base64') };
+  }, file);
+  console.log(`blur ${blur}: red ${seen.red.toFixed(0)}, green ${seen.green.toFixed(0)}, stripe contrast ${seen.contrast}`);
+  console.log(`BEGIN screen-${blur}\n${seen.png.match(/.{1,200}/g).join('\n')}\nEND screen-${blur}`);
+  return seen;
+}
+const clear = await behind('none'), blurred = await behind('acrylic');
+assert.ok(clear.red > 40 && clear.contrast > 40, 'stripes show through without blur');
+assert.ok(blurred.red > 40 && blurred.green > 40, 'what is behind still shows with blur on');
+assert.ok(blurred.contrast < clear.contrast / 2, 'blur smears the stripes');
 assert.deepEqual(errors, []);
 await app.close();
 console.log('mac smoke test passed');

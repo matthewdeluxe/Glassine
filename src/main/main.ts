@@ -58,13 +58,16 @@ function readConfig() {
 
 const init = (quickWindow: boolean): Init => ({ appName: APP_NAME, platform: process.platform, config, profiles, quick: quickWindow, elevated, configError });
 
+const macBlur: { setBlur(window: number, radius: number): number } | undefined = mac ? require(join(__dirname, 'blur.node')) : undefined;
+
 /** Blur is drawn by the OS behind the page; without blur, plain transparency is a whole-window opacity on Windows. */
 function applyEffects(w: BrowserWindow, blur = config.blur) {
   if (win32) {
     w.setBackgroundMaterial(blur === 'none' ? 'none' : blur);
     w.setOpacity(blur === 'none' ? Math.max(0.5, config.opacity) : 1);
   } else if (mac) {
-    w.setVibrancy(blur === 'none' ? null : 'under-window');
+    // The media source id is "window:<CoreGraphics window number>:0".
+    macBlur!.setBlur(Number(w.getMediaSourceId().split(':')[1]), blur === 'none' ? 0 : 30);
   }
 }
 
@@ -83,13 +86,14 @@ function createWindow(isQuick = false): BrowserWindow {
     titleBarStyle: isQuick ? undefined : 'hidden',
     titleBarOverlay: !isQuick && !mac ? { color: '#00000000', symbolColor: config.theme.foreground, height: 32 } : undefined,
     backgroundColor: win32 || mac ? '#00000000' : config.theme.background,
-    // Vibrancy stays on when the window loses focus, as acrylic users expect of a translucent terminal.
-    ...(mac ? { transparent: true, visualEffectState: 'active' as const, trafficLightPosition: { x: 12, y: 9 } } : {}),
+    ...(mac ? { transparent: true, trafficLightPosition: { x: 12, y: 9 } } : {}),
     autoHideMenuBar: true,
     webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   (w as BrowserWindow & { isQuick?: boolean }).isQuick = isQuick;
   applyEffects(w);
+  // A window that has never been on screen may not take the blur yet.
+  if (mac) w.on('show', () => applyEffects(w));
   // The drop-down terminal has to appear over whichever Space or full-screen app is in front.
   if (mac && isQuick) w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   const wc = w.webContents, wcId = wc.id;
