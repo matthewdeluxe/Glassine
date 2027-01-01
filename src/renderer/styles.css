@@ -97,3 +97,19 @@ body.quick #overlay.page { top: 0; }
 .preview i.underline { width: .6em; height: 2px; vertical-align: baseline; }
 /* Hide the terminals behind the settings page; the window's own blur and opacity still show through it. */
 body:has(#overlay.page:not([hidden])) :is(#stage, #tabs) { opacity: 0; }
+/* macOS: tabs share a tall title bar with the window buttons, and the terminal sits in a rounded panel. */
+body.mac { background: transparent; }
+body.mac #titlebar { position: relative; z-index: 1; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 10px 0 84px; opacity: 1; }
+body.mac #title { display: none; }
+body.mac #tabs { flex: 1; min-width: 0; padding: 0; gap: 6px; }
+body.mac .tab { -webkit-app-region: no-drag; flex: 0 1 300px; height: 30px; padding: 0 8px; gap: 8px; border: 1px solid transparent; border-radius: 15px; font-size: 13px; }
+body.mac .tab.active { background: rgba(128,128,128,.28); border-color: rgba(128,128,128,.4); }
+body.mac .tab i { flex: none; font: bold 10px 'JetBrainsMono NFM', monospace; background: #0006; color: #fff; border-radius: 5px; padding: 2px 4px; }
+body.mac .tab span { text-align: left; }
+body.mac .tab button { visibility: hidden; }
+body.mac .tab:hover button { visibility: visible; }
+#newtab { -webkit-app-region: no-drag; margin-left: auto; flex: none; width: 28px; height: 28px; border: 0; border-radius: 14px; background: none; color: inherit; font-size: 20px; }
+#newtab:hover { background: rgba(128,128,128,.28); }
+/* The frame is drawn as the panel's outer shadow, so that the two never stack and cut the transparency. */
+body.mac #stage { margin: 0 6px 6px; border-radius: 10px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 100vmax var(--frame); }
+body.mac #search { top: 52px; }

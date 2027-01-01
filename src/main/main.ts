@@ -56,9 +56,9 @@ function readConfig() {
   profiles = detectProfiles(process.platform, env, homedir(), config);
 }
 
-const init = (quickWindow: boolean): Init => ({ appName: APP_NAME, platform: process.platform, config, profiles, quick: quickWindow, elevated, configError });
+const init = (quickWindow: boolean): Init => ({ appName: APP_NAME, home: homedir(), platform: process.platform, config, profiles, quick: quickWindow, elevated, configError });
 
-const macBlur: { setBlur(window: number, radius: number): number } | undefined = mac ? require(join(__dirname, 'blur.node')) : undefined;
+const macBlur: { setBlur(handle: Buffer, radius: number): number } | undefined = mac ? require(join(__dirname, 'blur.node')) : undefined;
 
 /** Blur is drawn by the OS behind the page; without blur, plain transparency is a whole-window opacity on Windows. */
 function applyEffects(w: BrowserWindow, blur = config.blur) {
@@ -66,8 +66,7 @@ function applyEffects(w: BrowserWindow, blur = config.blur) {
     w.setBackgroundMaterial(blur === 'none' ? 'none' : blur);
     w.setOpacity(blur === 'none' ? Math.max(0.5, config.opacity) : 1);
   } else if (mac) {
-    // The media source id is "window:<CoreGraphics window number>:0".
-    macBlur!.setBlur(Number(w.getMediaSourceId().split(':')[1]), blur === 'none' ? 0 : 30);
+    macBlur!.setBlur(w.getNativeWindowHandle(), blur === 'none' ? 0 : 30);
   }
 }
 
@@ -86,7 +85,7 @@ function createWindow(isQuick = false): BrowserWindow {
     titleBarStyle: isQuick ? undefined : 'hidden',
     titleBarOverlay: !isQuick && !mac ? { color: '#00000000', symbolColor: config.theme.foreground, height: 32 } : undefined,
     backgroundColor: win32 || mac ? '#00000000' : config.theme.background,
-    ...(mac ? { transparent: true, trafficLightPosition: { x: 12, y: 9 } } : {}),
+    ...(mac ? { transparent: true, trafficLightPosition: { x: 16, y: 16 } } : {}),
     autoHideMenuBar: true,
     webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });

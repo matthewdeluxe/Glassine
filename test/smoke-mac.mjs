@@ -33,6 +33,7 @@ const panes = () => page.locator('.tabview.active .pane');
 await panes().first().waitFor();
 await page.waitForTimeout(4000);
 assert.equal(await page.locator('#title').textContent(), 'Glassine');
+assert.equal(await page.locator('#titlebar .tab').count(), 1, 'the tab is in the title bar');
 assert.equal(await run('echo $ZSH_NAME $TERM_PROGRAM $LANG', 'env'), 'zsh Glassine en_US.UTF-8');
 assert.equal(await run('stty size', 'size'), '30 120', 'new window has the initial size');
 // A split must start in the directory the first pane moved to (shell integration).
@@ -90,8 +91,9 @@ await closed;
 // What is really on screen, with red and green stripes behind the terminal: both must show through, and blur
 // must smear them together. A screenshot of the page alone cannot tell.
 await app.evaluate(async ({ BrowserWindow }) => {
-  const terminal = BrowserWindow.getAllWindows()[0];
-  globalThis.backdrop = new BrowserWindow({ ...terminal.getBounds(), frame: false, hasShadow: false });
+  const terminal = BrowserWindow.getAllWindows()[0], b = terminal.getBounds();
+  // Larger than the terminal, so that its rounded corners have stripes behind them too.
+  globalThis.backdrop = new BrowserWindow({ x: b.x - 20, y: b.y - 20, width: b.width + 40, height: b.height + 40, frame: false, hasShadow: false });
   await globalThis.backdrop.loadURL('data:text/html,<body style="margin:0;height:100vh;background:repeating-linear-gradient(90deg,red 0 6px,lime 6px 12px)">');
   terminal.moveTop();
   terminal.focus();
@@ -109,9 +111,11 @@ async function behind(blur) {
     const reds = [], greens = [];
     for (let i = 0; i < row.length; i += 4) { greens.push(row[i + 1]); reds.push(row[i + 2]); }
     const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
-    return { red: mean(reds), green: mean(greens), contrast: Math.max(...reds) - Math.min(...reds), png: image.resize({ width: 700 }).toPNG().toString('base64') };
+    // Just inside the window's rectangle but outside its rounded corner: nothing may blur the stripes there.
+    const corner = image.crop({ x: Math.round((b.x + 1) * scale), y: Math.round((b.y + b.height - 2) * scale), width: 1, height: 1 }).toBitmap();
+    return { red: mean(reds), green: mean(greens), contrast: Math.max(...reds) - Math.min(...reds), corner: [corner[2], corner[1]], png: image.resize({ width: 700 }).toPNG().toString('base64') };
   }, file);
-  console.log(`blur ${blur}: red ${seen.red.toFixed(0)}, green ${seen.green.toFixed(0)}, stripe contrast ${seen.contrast}`);
+  console.log(`blur ${blur}: red ${seen.red.toFixed(0)}, green ${seen.green.toFixed(0)}, stripe contrast ${seen.contrast}, corner ${seen.corner}`);
   console.log(`BEGIN screen-${blur}\n${seen.png.match(/.{1,200}/g).join('\n')}\nEND screen-${blur}`);
   return seen;
 }
@@ -119,6 +123,7 @@ const clear = await behind('none'), blurred = await behind('acrylic');
 assert.ok(clear.red > 40 && clear.contrast > 40, 'stripes show through without blur');
 assert.ok(blurred.red > 40 && blurred.green > 40, 'what is behind still shows with blur on');
 assert.ok(blurred.contrast < clear.contrast / 2, 'blur smears the stripes');
+assert.ok(Math.min(...blurred.corner) < 40, 'the blur follows the rounded corners');
 assert.deepEqual(errors, []);
 await app.close();
 console.log('mac smoke test passed');
