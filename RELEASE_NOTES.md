@@ -1,7 +1,11 @@
-Saving a setting does much less work, to remove the delay before text redraws.
+Glassine now runs on macOS, from the same code as the Windows version.
 
-- A font, theme or other choice shows as soon as you pick it
-- Only the settings that changed are applied
-- WSL distributions are listed once at startup, not on every save (a newly installed one appears after a restart)
+**macOS** (new)
+- Disk images for Apple silicon (`arm64`) and Intel (`x64`)
+- Transparency with background blur, zsh shell integration, and settings in their own window (Glassine > Settings…, Cmd+,)
+- The app is not notarized. Open it once, then choose **System Settings > Privacy & Security > Open Anyway**.
 
-`Glassine-*-win-x64.exe` installs or upgrades per user; `.zip` is portable. Unsigned build.
+**Windows**
+- No changes in behavior since 0.3.3. `Glassine-*-win-x64.exe` installs or upgrades per user; `.zip` is portable.
+
+Both builds are unsigned.
