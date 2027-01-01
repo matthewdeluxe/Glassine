@@ -14,6 +14,13 @@ final class SmokeTest {
     }
 
     func start() {
+        // Each line reaches the build log at once, and a hang ends with a message instead of running on.
+        setvbuf(stdout, nil, _IOLBF, 0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 360) {
+            print("native smoke test FAILED: still running after six minutes")
+            fflush(stdout)
+            _exit(2)
+        }
         Task { @MainActor in
             do {
                 try await run()

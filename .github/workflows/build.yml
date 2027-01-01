@@ -22,6 +22,7 @@ jobs:
           retention-days: 30
           path: build/*.dmg
       - name: Smoke test with Starship
+        timeout-minutes: 10
         run: |
           brew install starship
           export GLASSINE_SMOKE="$(cd "$(mktemp -d)" && pwd -P)"
