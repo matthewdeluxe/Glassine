@@ -10,7 +10,9 @@ export function defaultKeys(mac: boolean): Record<string, string> {
   const m = mac ? 'cmd' : 'ctrl+shift';
   return {
     new_tab: `${m}+t`, close_pane: `${m}+w`, split_right: `${m}+d`, split_down: mac ? 'cmd+shift+d' : 'ctrl+shift+e',
-    focus_left: 'alt+left', focus_right: 'alt+right', focus_up: 'alt+up', focus_down: 'alt+down',
+    // On macOS, Option+arrows move by word in the shell, so pane focus also takes Cmd.
+    focus_left: mac ? 'cmd+alt+left' : 'alt+left', focus_right: mac ? 'cmd+alt+right' : 'alt+right',
+    focus_up: mac ? 'cmd+alt+up' : 'alt+up', focus_down: mac ? 'cmd+alt+down' : 'alt+down',
     next_tab: 'ctrl+tab', prev_tab: 'ctrl+shift+tab', zoom_pane: mac ? 'cmd+shift+enter' : 'ctrl+shift+z',
     broadcast: mac ? 'cmd+shift+i' : 'ctrl+shift+b', search: `${m}+f`, palette: mac ? 'cmd+shift+p' : 'ctrl+shift+p',
     copy: `${m}+c`, paste: mac ? 'cmd+v' : 'ctrl+v', font_bigger: mac ? 'cmd+=' : 'ctrl+=', font_smaller: mac ? 'cmd+-' : 'ctrl+-',
@@ -67,7 +69,7 @@ export function loadConfig(text: string, mac: boolean): { config: Config; error?
 export const TEMPLATE = `# Saved changes apply immediately. Remove the leading # to override a default.
 
 # opacity = 0.75            # 0.3 to 1.0
-# blur = "acrylic"          # "acrylic", "mica" or "none" (blur needs Windows 11 22H2 or later)
+# blur = "acrylic"          # "acrylic", "mica" or "none" (macOS: any but "none" blurs; Windows needs 11 22H2)
 # font_family = "JetBrainsMono NFM"
 # font_size = 13
 # line_height = 1.0         # 1.0 to 2.0
@@ -82,7 +84,7 @@ export const TEMPLATE = `# Saved changes apply immediately. Remove the leading #
 # copy_on_select = false
 # paste_warning = true
 # confirm_close = true
-# shell_integration = true  # PowerShell and CMD: working directory and prompt marks
+# shell_integration = true  # PowerShell, CMD and zsh: working directory and prompt marks
 # ssh_hosts = true          # list hosts from ~/.ssh/config as profiles
 
 # [theme]

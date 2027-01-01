@@ -41,22 +41,48 @@ jobs:
             release/*.exe
             release/*.zip
             smoke*.png
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist:mac -- --publish never
+      - name: Check the signatures
+        run: |
+          for app in release/mac/Glassine.app release/mac-arm64/Glassine.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
+      - run: node test/smoke-mac.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos
+          path: |
+            release/*.dmg
+            release/*.zip
+            smoke*.png
   release:
     # Publishes once per version: bump "version" in package.json to release again.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: windows
+    needs: [windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: windows }
+        with: { name: windows, path: release }
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: release }
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="v$(node -p 'require("./package.json").version')"
           if gh release view "$version" >/dev/null 2>&1; then echo "$version already released"; exit 0; fi
-          files=$(find . -name 'Glassine-*.exe' -o -name 'Glassine-*.zip')
+          files=$(find release -name 'Glassine-*.exe' -o -name 'Glassine-*.zip' -o -name 'Glassine-*.dmg')
           sha256sum $files | sed 's# .*/#  #' > SHA256SUMS.txt
           gh release create "$version" $files SHA256SUMS.txt --target "$GITHUB_SHA" --title "Glassine ${version#v}" --notes-file RELEASE_NOTES.md

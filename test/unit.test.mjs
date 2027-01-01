@@ -1,10 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 const require = createRequire(import.meta.url);
 const L = require('../dist/lib/renderer/layout.js');
 const C = require('../dist/lib/main/config.js');
 const P = require('../dist/lib/main/profiles.js');
+const S = require('../dist/lib/main/shellint.js');
 
 test('split, neighbor and remove', () => {
   let t = L.split({ pane: 1 }, 1, 'row', 2);
@@ -58,4 +63,20 @@ test('custom profiles add to or replace detected ones', () => {
   const list = P.detectProfiles('linux', { SHELL: '/bin/bash' }, '/nowhere', cfg);
   assert.deepEqual(list.map(p => p.name), ['bash', 'x']);
   assert.equal(list[0].color, '#fff');
+});
+
+test('zsh integration keeps the user ZDOTDIR and reports marks and directory', { skip: process.platform === 'win32' || spawnSync('zsh', ['-c', 'true']).status !== 0 }, () => {
+  const data = mkdtempSync(join(tmpdir(), 'glassine-zsh-'));
+  const home = join(data, 'home'), cwd = join(data, 'a b #1 100%');
+  mkdirSync(home); mkdirSync(cwd);
+  writeFileSync(join(home, '.zshrc'), 'echo rc-loaded\n');
+  const env = { HOME: data, ZDOTDIR: home, PATH: process.env.PATH };
+  S.integrate({ command: '/bin/zsh', args: ['-l'], kind: 'posix' }, env, true, S.writeZshIntegration(data));
+  const out = spawnSync('zsh', ['-i', '-c', 'for f in $precmd_functions; do false; $f; done; echo "z=$ZDOTDIR"'], { cwd, env, encoding: 'utf8' }).stdout;
+  assert.match(out, /rc-loaded/);
+  assert.ok(out.includes(`z=${home}\n`), out);
+  const url = /\x1b\]7;(file:[^\x07]*)\x07/.exec(out)[1];
+  // The renderer decodes the URL this way.
+  assert.equal(decodeURIComponent(new URL(url).pathname), realpathSync(cwd));
+  assert.ok(out.includes('\x1b]133;D;1\x07\x1b]133;A\x07'), JSON.stringify(out));
 });
