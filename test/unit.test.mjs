@@ -67,7 +67,7 @@ test('custom profiles add to or replace detected ones', () => {
 
 test('zsh integration keeps the user ZDOTDIR and reports marks and directory', { skip: process.platform === 'win32' || spawnSync('zsh', ['-c', 'true']).status !== 0 }, () => {
   const data = mkdtempSync(join(tmpdir(), 'glassine-zsh-'));
-  const home = join(data, 'home'), cwd = join(data, 'a b #1 100%');
+  const home = join(data, 'home'), cwd = join(data, 'a b #1 100% é?\\x ');
   mkdirSync(home); mkdirSync(cwd);
   writeFileSync(join(home, '.zshrc'), 'echo rc-loaded\n');
   const env = { HOME: data, ZDOTDIR: home, PATH: process.env.PATH };

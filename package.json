@@ -88,8 +88,7 @@
       "hardenedRuntime": false,
       "notarize": false,
       "target": [
-        "dmg",
-        "zip"
+        "dmg"
       ],
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     }

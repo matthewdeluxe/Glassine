@@ -12,8 +12,14 @@ fi
 [[ -f "\${ZDOTDIR:-$HOME}/.zshenv" ]] && source "\${ZDOTDIR:-$HOME}/.zshenv"
 if [[ -o interactive ]]; then
   _glassine_precmd() {
-    local code=$? dir="\${PWD//\\%/%25}"
-    dir="\${dir//\\#/%23}"; dir="\${dir//\\?/%3F}"
+    local code=$? c dir= i
+    # Percent-encode byte by byte: the reader parses this as a URL.
+    emulate -L zsh; setopt no_multibyte
+    for (( i = 1; i <= \${#PWD}; i++ )); do
+      c=$PWD[i]
+      [[ $c == [A-Za-z0-9/._~-] ]] || printf -v c '%%%02X' $(( #c ))
+      dir+=$c
+    done
     printf '\\e]133;D;%d\\a\\e]133;A\\a\\e]7;file://%s\\a' $code "$dir"
   }
   precmd_functions+=(_glassine_precmd)

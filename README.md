@@ -74,7 +74,7 @@ Node 22 or later.
     npm test           # unit tests
     npm run e2e        # drives the app (Linux: xvfb-run -a npm run e2e)
     npm run dist:win   # installer and zip in release/
-    npm run dist:mac   # dmg and zip for both Mac architectures (on a Mac)
+    npm run dist:mac   # disk images for both Mac architectures (on a Mac)
 
 ## Not yet
 
