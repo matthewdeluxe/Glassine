@@ -163,10 +163,14 @@ final class SmokeTest {
         type("cd /usr/share; clear\r")
         controller.select(1)
         try await pause(1)
-        type("cd /usr; clear; ls -G /\r")
+        type("cd /usr\r")
         try await pause(1)
         controller.split(sideBySide: true)
         try await pause(3)
+        controller.focus(.left)
+        type("clear; ls -G /usr/share/zsh /usr/local\r")
+        try await pause(1)
+        controller.focus(.right)
         type("clear; ls -G /usr\r")
         try await pause(2)
         _ = try capture("showcase")
@@ -174,8 +178,9 @@ final class SmokeTest {
 
         app.showSettings(nil)
         try await pause(2)
-        _ = try capture("settings")
+        _ = try capture("settings", of: app.settingsWindow)
         app.settingsWindow?.close()
+        stripes.contentView = Sky()
         preferences.themeName = "Catppuccin Latte"
         preferences.opacity = 0.9
         preferences.cursorShape = "block"
@@ -195,14 +200,14 @@ final class SmokeTest {
     }
 
     /// Saves the screen around the terminal window, and measures a short row of pixels in its empty part.
-    private func capture(_ name: String) throws -> (red: Int, green: Int, contrast: Int) {
+    private func capture(_ name: String, of target: NSWindow? = nil) throws -> (red: Int, green: Int, contrast: Int) {
         let file = "\(directory)/\(name).png"
         _ = try shell("/usr/sbin/screencapture -x '\(file)'")
         guard let image = NSImage(contentsOfFile: file)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             throw Failure(message: "no screen capture")
         }
         let screen = NSScreen.screens[0].frame
-        let frame = controller.window!.frame
+        let frame = (target ?? controller.window!).frame
         let scale = CGFloat(image.width) / screen.width
         let bitmap = NSBitmapImageRep(cgImage: image)
         let y = Int((screen.height - frame.maxY + frame.height * 0.8) * scale)
