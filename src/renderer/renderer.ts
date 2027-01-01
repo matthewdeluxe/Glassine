@@ -40,6 +40,11 @@ const rgba = (hex: string, a: number) => {
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 };
 
+const mix = (a: string, b: string, t: number) => {
+  const [x, y] = [a, b].map(h => parseInt(h.slice(1, 7), 16));
+  return '#' + [16, 8, 0].map(s => Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t).toString(16).padStart(2, '0')).join('');
+};
+
 function theme() { return { ...state.config.theme, background: '#00000000' }; }
 function fontFamily() { return `'${state.config.font_family.replace(/'/g, '')}', 'JetBrainsMono NFM', Consolas, monospace`; }
 
@@ -49,6 +54,8 @@ function applyStyle() {
   const alpha = state.platform === 'linux' || (state.platform === 'win32' && c.blur === 'none') ? 1 : c.opacity;
   const root = document.documentElement.style;
   root.setProperty('--bg', rgba(c.theme.background, alpha));
+  // The macOS window frame around the terminal: the background, a little toward the text colour.
+  root.setProperty('--frame', rgba(mix(c.theme.background, c.theme.foreground, 0.13), alpha));
   root.setProperty('--solid', c.theme.background);
   root.setProperty('--fg', c.theme.foreground);
   root.setProperty('--accent', c.theme.cursor);
@@ -86,8 +93,8 @@ async function createPane(tab: Tab, profileId: string, cwd?: string): Promise<Pa
   term.onSelectionChange(() => { if (state.config.copy_on_select && term.hasSelection()) api.copy(term.getSelection()); });
   term.attachCustomKeyEventHandler(e => !handleKey(e));
   // Shell integration: 9;9 = working directory, 133 = prompt marks, 7 = cwd URL (bash/zsh).
-  term.parser.registerOscHandler(9, d => { if (!d.startsWith('9;')) return false; p.cwd = d.slice(2).replace(/^"|"$/g, ''); return true; });
-  term.parser.registerOscHandler(7, d => { try { p.cwd = decodeURIComponent(new URL(d).pathname); } catch { /* ignore */ } return true; });
+  term.parser.registerOscHandler(9, d => { if (!d.startsWith('9;')) return false; p.cwd = d.slice(2).replace(/^"|"$/g, ''); renderTabs(); return true; });
+  term.parser.registerOscHandler(7, d => { try { p.cwd = decodeURIComponent(new URL(d).pathname); renderTabs(); } catch { /* ignore */ } return true; });
   term.parser.registerOscHandler(133, d => {
     if (d.startsWith('A')) {
       const m = term.registerMarker(0);
@@ -203,17 +210,26 @@ function focusPane(key: number) {
   renderTabs();
 }
 
+/** A title set by the running program wins; otherwise the shell and the folder it is in. */
+function tabLabel(p: Pane) {
+  if (p.title !== p.profile.name || !p.cwd) return p.title;
+  return `${p.title} ${p.cwd === state.home ? '~' : p.cwd.split('/').filter(Boolean).pop() ?? '/'}`;
+}
+
 function renderTabs() {
   const bar = $('#tabs');
   const was = bar.hidden;
-  bar.hidden = tabs.length < 2;
+  // On macOS the tabs are the title bar, so one tab shows too.
+  const inTitlebar = document.body.classList.contains('mac');
+  bar.hidden = !inTitlebar && tabs.length < 2;
   bar.replaceChildren(...tabs.map(t => {
     const p = panes.get(t.focused)!;
     const div = document.createElement('div');
     div.className = 'tab' + (t === current ? ' active' : '');
     div.style.setProperty('--color', p.profile.color);
+    if (inTitlebar) div.appendChild(document.createElement('i')).textContent = '>_';
     const label = div.appendChild(document.createElement('span'));
-    label.textContent = p.title;
+    label.textContent = inTitlebar ? tabLabel(p) : p.title;
     const x = div.appendChild(document.createElement('button'));
     x.textContent = '×';
     x.onclick = e => { e.stopPropagation(); for (const k of paneIds(t.root)) closePane(k); };
@@ -526,6 +542,15 @@ async function main() {
   $('#title').textContent = document.title;
   document.body.classList.toggle('admin', state.elevated);
   document.body.classList.toggle('quick', state.quick);
+  if (state.platform === 'darwin' && !state.quick) {
+    document.body.classList.add('mac');
+    const add = document.createElement('button');
+    add.id = 'newtab';
+    add.textContent = '+';
+    add.title = 'New tab';
+    add.onclick = () => action('new_tab');
+    $('#titlebar').append($('#tabs'), $('#badge'), add);
+  }
   applyStyle();
   // xterm measures glyphs once, so the bundled font has to be ready first.
   await Promise.all(['', 'bold ', 'italic ', 'italic bold '].map(s => document.fonts.load(`${s}13px 'JetBrainsMono NFM'`)));

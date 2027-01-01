@@ -15,5 +15,5 @@ cpSync('assets/fonts', 'dist/fonts', { recursive: true });
 // The one native piece of our own, for both Mac architectures. Node-API, so it needs no rebuild for Electron.
 if (process.platform === 'darwin') {
   execFileSync('clang', ['-bundle', '-undefined', 'dynamic_lookup', '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=11.0', '-O2',
-    '-I', join(process.execPath, '../../include/node'), 'native/blur.c', '-framework', 'ApplicationServices', '-o', 'dist/blur.node'], { stdio: 'inherit' });
+    '-I', join(process.execPath, '../../include/node'), 'native/blur.m', '-framework', 'Cocoa', '-o', 'dist/blur.node'], { stdio: 'inherit' });
 }
