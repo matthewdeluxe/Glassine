@@ -19,7 +19,8 @@ Windows 11 style settings page. Built on Electron, xterm.js and node-pty (ConPTY
 
 - PowerShell 7, Windows PowerShell, Command Prompt, WSL distributions, Git Bash, and hosts from `~/.ssh/config`
 - Tabs, split panes (resize, zoom, keyboard focus), and broadcast input
-- Acrylic or Mica blur and adjustable transparency, with a minimal title bar
+- Acrylic or Mica blur (Windows) or background blur (macOS), adjustable transparency, and a minimal title bar
+- On macOS, tabs share the title bar and the terminal sits in a rounded panel
 - Initial window size in columns and rows
 - JetBrains Mono Nerd Font bundled, Catppuccin Mocha by default; your shell profile (Starship, oh-my-posh) loads as usual
 - Command palette, scrollback search, global drop-down terminal

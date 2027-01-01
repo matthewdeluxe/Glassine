@@ -1,11 +1,12 @@
-Glassine now runs on macOS, from the same code as the Windows version.
+A new look on macOS.
 
-**macOS** (new)
-- Disk images for Apple silicon (`arm64`) and Intel (`x64`)
-- Transparency with background blur, zsh shell integration, and settings in their own window (Glassine > Settings…, Cmd+,)
-- The app is not notarized. Open it once, then choose **System Settings > Privacy & Security > Open Anyway**.
+**macOS**
+- Tabs sit in a tall title bar beside the window buttons, with a + button for a new tab
+- The terminal is a rounded panel inside a translucent frame
+- Background blur follows the window's rounded corners
+- The app is not notarized. After installing, open it once, then choose **System Settings > Privacy & Security > Open Anyway**.
 
 **Windows**
-- No changes in behavior since 0.3.3. `Glassine-*-win-x64.exe` installs or upgrades per user; `.zip` is portable.
+- No changes you should notice. `Glassine-*-win-x64.exe` installs or upgrades per user; `.zip` is portable.
 
 Both builds are unsigned.
