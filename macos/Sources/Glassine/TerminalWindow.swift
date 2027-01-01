@@ -98,6 +98,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             tab.pill.isActive = i == index
         }
         window?.makeFirstResponder(tabs[index].session.view)
+        root.activeTab = tabs[index].pill.frame
         updateTitles()
     }
 
@@ -137,12 +138,14 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
                            height: panel.height - Metrics.padding.top - Metrics.padding.bottom)
         for tab in tabs { tab.session.view.frame = frame }
         let fullScreen = window.styleMask.contains(.fullScreen)
-        let left: CGFloat = fullScreen ? 10 : 84
-        let width = min(300, max(60, (root.bounds.width - left - 50) / CGFloat(max(1, tabs.count)) - 6))
+        let left: CGFloat = fullScreen ? 28 : 92
+        let width = min(240, max(60, (root.bounds.width - left - 58) / CGFloat(max(1, tabs.count))))
         for (i, tab) in tabs.enumerated() {
-            tab.pill.frame = NSRect(x: left + CGFloat(i) * (width + 6), y: 7, width: width, height: 30)
+            tab.pill.frame = NSRect(x: left + CGFloat(i) * width, y: Metrics.tabTop,
+                                    width: width, height: Metrics.titleBar - Metrics.tabTop)
         }
-        plus.frame = NSRect(x: root.bounds.width - 40, y: 8, width: 28, height: 28)
+        plus.frame = NSRect(x: left + CGFloat(tabs.count) * width + 8, y: 12, width: 28, height: 28)
+        root.activeTab = tabs.indices.contains(current) ? tabs[current].pill.frame : nil
         placeWindowButtons()
         root.needsDisplay = true
     }
@@ -174,7 +177,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         plus.contentTintColor = NSColor(hex: preferences.theme.foreground)
         select(current)
         root.needsDisplay = true
-        tabs.forEach { $0.pill.needsDisplay = true }
+        tabs.forEach { $0.pill.recolour() }
         window.invalidateShadow()
     }
 

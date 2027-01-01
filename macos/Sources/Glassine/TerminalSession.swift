@@ -9,9 +9,12 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
     var onTitleChange: (() -> Void)?
     var onExit: (() -> Void)?
 
-    private let shell: String = {
+    /// The account's login shell, unless the automated test names another.
+    private let program: String = {
+        let environment = ProcessInfo.processInfo.environment
+        if let path = environment["GLASSINE_SHELL"] { return path }
         if let entry = getpwuid(getuid()), let path = entry.pointee.pw_shell { return String(cString: path) }
-        return ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        return environment["SHELL"] ?? "/bin/zsh"
     }()
 
     override init() {
@@ -33,7 +36,6 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
         if environment["LANG"] == nil && environment["LC_ALL"] == nil && environment["LC_CTYPE"] == nil {
             environment["LANG"] = "en_US.UTF-8"
         }
-        let program = environment["GLASSINE_SHELL"] ?? shell
         // A leading hyphen makes it a login shell, as other Mac terminals do.
         view.startProcess(executable: program, args: [], environment: environment.map { "\($0.key)=\($0.value)" },
                           execName: "-" + (program as NSString).lastPathComponent,
@@ -71,7 +73,7 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
 
     var title: String {
         if !reportedTitle.isEmpty { return reportedTitle }
-        let name = (shell as NSString).lastPathComponent
+        let name = (program as NSString).lastPathComponent
         guard let directory else { return name }
         return "\(name) \((directory as NSString).abbreviatingWithTildeInPath)"
     }

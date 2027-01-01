@@ -16,12 +16,7 @@ lipo -create "${binaries[@]}" -output "$app/Contents/MacOS/Glassine"
 strip -x "$app/Contents/MacOS/Glassine"
 
 cp ../assets/fonts/*.ttf ../assets/fonts/OFL.txt "$app/Contents/Resources/fonts/"
-mkdir build/icon.iconset
-for size in 16 32 128 256 512; do
-  sips -z $size $size ../assets/icon-mac.png --out "build/icon.iconset/icon_${size}x${size}.png" >/dev/null
-  sips -z $((size * 2)) $((size * 2)) ../assets/icon-mac.png --out "build/icon.iconset/icon_${size}x${size}@2x.png" >/dev/null
-done
-iconutil -c icns build/icon.iconset -o "$app/Contents/Resources/icon.icns"
+cp assets/glassine.icns "$app/Contents/Resources/icon.icns"
 
 # A different identifier from the Electron app, so that both can be installed side by side.
 cat > "$app/Contents/Info.plist" <<PLIST

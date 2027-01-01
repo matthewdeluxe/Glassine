@@ -4,32 +4,65 @@ enum Metrics {
     static let titleBar: CGFloat = 44
     static let margin: CGFloat = 6
     static let radius: CGFloat = 10
+    static let tabTop: CGFloat = 8
+    /// The curve where the active tab runs into the panel.
+    static let flare: CGFloat = 8
+    /// The gold of the icon.
+    static let accent = NSColor(hex: 0xe0ad52)
     static let padding = NSEdgeInsets(top: 4, left: 8, bottom: 2, right: 2)
 }
 
-/// The window's background: a frame around a rounded terminal panel. The two are painted side by side,
-/// never stacked, so that the transparency is the same everywhere.
+/// The window's background: a frame around the terminal panel. The active tab and the panel are one sheet.
+/// Sheet and frame are painted side by side, never stacked, so that the transparency is the same everywhere.
 @MainActor
 final class RootView: NSView {
     override var isFlipped: Bool { true }
+
+    var activeTab: NSRect? { didSet { needsDisplay = true } }
 
     var panel: NSRect {
         NSRect(x: Metrics.margin, y: Metrics.titleBar,
                width: bounds.width - 2 * Metrics.margin, height: bounds.height - Metrics.titleBar - Metrics.margin)
     }
 
+    private var sheet: NSBezierPath {
+        let panel = self.panel, radius = Metrics.radius
+        guard let tab = activeTab else { return NSBezierPath(roundedRect: panel, xRadius: radius, yRadius: radius) }
+        let path = NSBezierPath()
+        func turn(_ corner: (CGFloat, CGFloat), _ next: (CGFloat, CGFloat), _ radius: CGFloat) {
+            path.appendArc(from: NSPoint(x: corner.0, y: corner.1), to: NSPoint(x: next.0, y: next.1), radius: radius)
+        }
+        path.move(to: NSPoint(x: panel.minX + radius, y: panel.minY))
+        turn((tab.minX, panel.minY), (tab.minX, tab.minY), Metrics.flare)
+        turn((tab.minX, tab.minY), (tab.maxX, tab.minY), radius)
+        turn((tab.maxX, tab.minY), (tab.maxX, panel.minY), radius)
+        turn((tab.maxX, panel.minY), (panel.maxX, panel.minY), Metrics.flare)
+        turn((panel.maxX, panel.minY), (panel.maxX, panel.maxY), radius)
+        turn((panel.maxX, panel.maxY), (panel.minX, panel.maxY), radius)
+        turn((panel.minX, panel.maxY), (panel.minX, panel.minY), radius)
+        turn((panel.minX, panel.minY), (panel.maxX, panel.minY), radius)
+        path.close()
+        return path
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         let theme = Preferences.shared.theme
         let alpha = CGFloat(Preferences.shared.opacity)
+        let sheet = self.sheet
         NSColor(hex: theme.background, alpha: alpha).setFill()
-        NSBezierPath(roundedRect: panel, xRadius: Metrics.radius, yRadius: Metrics.radius).fill()
+        sheet.fill()
         let frame = NSBezierPath(rect: bounds)
-        frame.appendRoundedRect(panel, xRadius: Metrics.radius, yRadius: Metrics.radius)
+        frame.append(sheet)
         frame.windingRule = .evenOdd
         // The background, a little toward the text colour.
         let mixed = NSColor(hex: theme.background).blended(withFraction: 0.13, of: NSColor(hex: theme.foreground))!
         mixed.withAlphaComponent(alpha).setFill()
         frame.fill()
+        if let tab = activeTab {
+            Metrics.accent.setFill()
+            NSBezierPath(roundedRect: NSRect(x: tab.minX + 14, y: tab.minY, width: tab.width - 28, height: 2),
+                         xRadius: 1, yRadius: 1).fill()
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -38,15 +71,15 @@ final class RootView: NSView {
     }
 }
 
-/// A tab in the title bar, drawn as a pill.
+/// A tab in the title bar: plain text, with the sheet behind it when active (drawn by RootView).
 final class TabPill: NSView {
     var title = "" { didSet { label.stringValue = title; toolTip = title } }
-    var isActive = false { didSet { needsDisplay = true } }
+    var isActive = false { didSet { recolour() } }
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
 
     private let label = NSTextField(labelWithString: "")
-    private let badge = NSTextField(labelWithString: ">_")
+    private let chevron = NSTextField(labelWithString: "❯")
     private let close = NSButton(title: "✕", target: nil, action: nil)
 
     override var isFlipped: Bool { true }
@@ -56,35 +89,26 @@ final class TabPill: NSView {
         super.init(frame: frame)
         label.lineBreakMode = .byTruncatingTail
         label.font = .systemFont(ofSize: 13)
-        badge.font = NSFont(name: "JetBrainsMonoNFM-Bold", size: 10)
-        badge.textColor = .white
-        badge.alignment = .center
-        badge.wantsLayer = true
-        badge.layer?.backgroundColor = NSColor(white: 0, alpha: 0.4).cgColor
-        badge.layer?.cornerRadius = 5
+        chevron.font = NSFont(name: "JetBrainsMonoNFM-Bold", size: 12)
         close.isBordered = false
         close.target = self
         close.action = #selector(closeClicked)
         close.isHidden = true
-        [badge, label, close].forEach(addSubview)
+        [chevron, label, close].forEach(addSubview)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     override func layout() {
         super.layout()
-        badge.frame = NSRect(x: 8, y: 7, width: 22, height: 16)
-        label.frame = NSRect(x: 38, y: 7, width: max(0, bounds.width - 66), height: 17)
-        close.frame = NSRect(x: bounds.width - 26, y: 5, width: 20, height: 20)
+        chevron.frame = NSRect(x: 14, y: 10, width: 14, height: 17)
+        label.frame = NSRect(x: 32, y: 10, width: max(0, bounds.width - 60), height: 17)
+        close.frame = NSRect(x: bounds.width - 27, y: 8, width: 20, height: 20)
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        label.textColor = NSColor(hex: Preferences.shared.theme.foreground, alpha: isActive ? 1 : 0.6)
-        guard isActive else { return }
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14.5, yRadius: 14.5)
-        NSColor(white: 0.5, alpha: 0.28).setFill()
-        path.fill()
-        NSColor(white: 0.5, alpha: 0.4).setStroke()
-        path.stroke()
+    func recolour() {
+        let foreground = NSColor(hex: Preferences.shared.theme.foreground)
+        label.textColor = foreground.withAlphaComponent(isActive ? 1 : 0.55)
+        chevron.textColor = isActive ? Metrics.accent : foreground.withAlphaComponent(0.35)
     }
 
     override func updateTrackingAreas() {

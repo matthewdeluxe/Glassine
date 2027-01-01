@@ -101,6 +101,16 @@ final class SmokeTest {
         try expect(blurred.red > 40 && blurred.green > 40, "what is behind still shows with blur on")
         try expect(blurred.contrast < clear.contrast / 2, "blur smears the stripes")
 
+        // For a person to look at: a picture behind the window in place of the stripes, and three tabs.
+        stripes.contentView = Sky()
+        controller.newTab(nil)
+        try await pause(2)
+        type("cd /usr; clear\r")
+        controller.select(1)
+        try await pause(3)
+        _ = try capture("showcase")
+        stripes.contentView = Stripes()
+
         app.showSettings(nil)
         try await pause(2)
         _ = try capture("settings")
@@ -165,6 +175,19 @@ private final class Stripes: NSView {
             NSColor.green.setFill()
             NSRect(x: x + 6, y: 0, width: 6, height: bounds.height).fill()
             x += 12
+        }
+    }
+}
+
+private final class Sky: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSGradient(colors: [NSColor(hex: 0x0b1026), NSColor(hex: 0x3b2a63), NSColor(hex: 0x1d5c7a), NSColor(hex: 0x0b1026)])!
+            .draw(in: bounds, angle: 35)
+        for i in 0..<420 {
+            let size = CGFloat(1 + i % 3)
+            NSColor(white: 1, alpha: 0.35 + CGFloat(i % 5) * 0.13).setFill()
+            NSBezierPath(ovalIn: NSRect(x: CGFloat((i * 137) % Int(bounds.width)), y: CGFloat((i * 311 + i * i * 7) % Int(bounds.height)),
+                                        width: size, height: size)).fill()
         }
     }
 }
