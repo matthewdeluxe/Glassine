@@ -4,7 +4,7 @@ import SwiftTerm
 /// One shell and the view that draws it.
 @MainActor
 final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
-    let view: LocalProcessTerminalView
+    let view: PaneView
     private var reportedTitle = ""
     var onTitleChange: (() -> Void)?
     var onExit: (() -> Void)?
@@ -19,8 +19,8 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
 
     override init() {
         let preferences = Preferences.shared
-        view = LocalProcessTerminalView(frame: .zero, font: preferences.font,
-                                        options: TerminalOptions(scrollback: 10000))
+        view = PaneView(frame: .zero, font: preferences.font,
+                                        options: TerminalOptions(scrollback: preferences.scrollback))
         super.init()
         view.processDelegate = self
         view.resize(cols: preferences.columns, rows: preferences.rows)

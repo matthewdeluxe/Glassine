@@ -19,10 +19,12 @@ final class RootView: NSView {
     override var isFlipped: Bool { true }
 
     var activeTab: NSRect? { didSet { needsDisplay = true } }
+    /// The drop-down terminal has no title bar.
+    var titleBar = Metrics.titleBar
 
     var panel: NSRect {
-        NSRect(x: Metrics.margin, y: Metrics.titleBar,
-               width: bounds.width - 2 * Metrics.margin, height: bounds.height - Metrics.titleBar - Metrics.margin)
+        NSRect(x: Metrics.margin, y: titleBar,
+               width: bounds.width - 2 * Metrics.margin, height: bounds.height - titleBar - Metrics.margin)
     }
 
     private var sheet: NSBezierPath {
@@ -66,7 +68,7 @@ final class RootView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard convert(event.locationInWindow, from: nil).y < Metrics.titleBar else { return }
+        guard convert(event.locationInWindow, from: nil).y < titleBar else { return }
         if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
     }
 }

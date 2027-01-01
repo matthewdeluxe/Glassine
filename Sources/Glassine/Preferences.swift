@@ -23,6 +23,9 @@ final class Preferences: ObservableObject {
     @Published var cursorBlink: Bool { didSet { save(cursorBlink, "cursorBlink") } }
     @Published var columns: Int { didSet { save(columns, "columns") } }
     @Published var rows: Int { didSet { save(rows, "rows") } }
+    @Published var pasteWarning: Bool { didSet { save(pasteWarning, "pasteWarning") } }
+    @Published var hotKey: Bool { didSet { save(hotKey, "hotKey") } }
+    let scrollback: Int
 
     private init() {
         // The automated test must not read or change real settings.
@@ -33,6 +36,7 @@ final class Preferences: ObservableObject {
         } else {
             store = .standard
         }
+        ElectronImport.run(into: store)
         themeName = store.string(forKey: "theme") ?? "Catppuccin Mocha"
         opacity = store.object(forKey: "opacity") as? Double ?? 0.75
         blur = store.object(forKey: "blur") as? Bool ?? true
@@ -42,6 +46,9 @@ final class Preferences: ObservableObject {
         cursorBlink = store.object(forKey: "cursorBlink") as? Bool ?? true
         columns = store.object(forKey: "columns") as? Int ?? 120
         rows = store.object(forKey: "rows") as? Int ?? 30
+        pasteWarning = store.object(forKey: "pasteWarning") as? Bool ?? true
+        hotKey = store.object(forKey: "hotKey") as? Bool ?? true
+        scrollback = store.object(forKey: "scrollback") as? Int ?? 10000
     }
 
     private func save(_ value: Any, _ key: String) {
@@ -95,12 +102,16 @@ struct SettingsView: View {
                 }
                 Toggle("Blinking cursor", isOn: $preferences.cursorBlink)
             }
+            Section("Behaviour") {
+                Toggle("Warn before pasting several lines", isOn: $preferences.pasteWarning)
+                Toggle("Drop-down terminal with ⌥` from any app", isOn: $preferences.hotKey)
+            }
             Section("New windows") {
                 Stepper("Columns \(preferences.columns)", value: $preferences.columns, in: 40...400, step: 5)
                 Stepper("Rows \(preferences.rows)", value: $preferences.rows, in: 10...150)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 500)
+        .frame(width: 460, height: 620)
     }
 }

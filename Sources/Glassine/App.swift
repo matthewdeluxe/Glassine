@@ -7,14 +7,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var windows: [TerminalWindowController] = []
     private(set) var settingsWindow: NSWindow?
 
+    private(set) var quickTerminal: TerminalWindowController?
+    let hotKey = HotKey()
+    private var previousApp: NSRunningApplication?
+
     private var front: TerminalWindowController? {
-        windows.first { $0.window === NSApp.keyWindow } ?? windows.last
+        if let quickTerminal, quickTerminal.window === NSApp.keyWindow { return quickTerminal }
+        return windows.first { $0.window === NSApp.keyWindow } ?? windows.last
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         registerFonts()
         NSApp.mainMenu = makeMenu()
         openWindow(directory: nil)
+        updateHotKey()
+        NotificationCenter.default.addObserver(self, selector: #selector(updateHotKey), name: .preferencesChanged, object: nil)
         NSApp.activate(ignoringOtherApps: true)
         if let directory = ProcessInfo.processInfo.environment["GLASSINE_SMOKE"] {
             SmokeTest(app: self, directory: directory).start()
@@ -24,6 +31,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if windows.isEmpty { openWindow(directory: nil) }
         return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let count = windows.reduce(0) { $0 + $1.sessionCount } + (quickTerminal?.sessionCount ?? 0)
+        guard count > 1 else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit and end \(count) terminal sessions?"
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
+    @objc private func updateHotKey() {
+        if Preferences.shared.hotKey {
+            hotKey.register { [weak self] in self?.toggleQuickTerminal() }
+        } else {
+            hotKey.unregister()
+        }
+    }
+
+    /// Drops a terminal down from the top of the screen the pointer is on, or puts it away.
+    func toggleQuickTerminal() {
+        if let window = quickTerminal?.window, window.isVisible, window.isKeyWindow {
+            window.orderOut(nil)
+            previousApp?.activate()
+            return
+        }
+        let front = NSWorkspace.shared.frontmostApplication
+        previousApp = front == NSRunningApplication.current ? nil : front
+        if quickTerminal == nil {
+            let controller = TerminalWindowController(quick: true)
+            controller.onClose = { [weak self] in self?.quickTerminal = nil }
+            quickTerminal = controller
+        }
+        guard let window = quickTerminal?.window,
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        let area = screen.visibleFrame
+        let height = (area.height * 0.45).rounded()
+        window.setFrame(NSRect(x: area.minX, y: area.maxY - height, width: area.width, height: height), display: true)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     private func registerFonts() {
@@ -51,8 +99,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let front { front.newTab(sender) } else { openWindow(directory: nil) }
     }
     @objc func closeTab(_ sender: Any?) {
-        if let key = NSApp.keyWindow, key === settingsWindow { key.close() } else { front?.closeCurrentTab() }
+        if let key = NSApp.keyWindow, key === settingsWindow { key.close() } else { front?.closeFocusedPane() }
     }
+    @objc func splitRight(_ sender: Any?) { front?.split(sideBySide: true) }
+    @objc func splitDown(_ sender: Any?) { front?.split(sideBySide: false) }
+    @objc func focusLeft(_ sender: Any?) { front?.focus(.left) }
+    @objc func focusRight(_ sender: Any?) { front?.focus(.right) }
+    @objc func focusUp(_ sender: Any?) { front?.focus(.up) }
+    @objc func focusDown(_ sender: Any?) { front?.focus(.down) }
+    @objc func zoomPane(_ sender: Any?) { front?.toggleZoom() }
+    @objc func quickTerminalMenu(_ sender: Any?) { toggleQuickTerminal() }
     @objc func nextTab(_ sender: Any?) { front?.selectNext(1) }
     @objc func previousTab(_ sender: Any?) { front?.selectNext(-1) }
     @objc func pickTab(_ sender: NSMenuItem) { front?.select(sender.tag) }
@@ -105,8 +161,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu("File", [
             item("New Window", #selector(newWindow(_:)), "n"),
             item("New Tab", #selector(newTab(_:)), "t"),
+            item("Split Right", #selector(splitRight(_:)), "d"),
+            item("Split Down", #selector(splitDown(_:)), "d", [.command, .shift]),
+            item("Drop-down Terminal", #selector(quickTerminalMenu(_:)), "`", .option),
             .separator(),
-            item("Close Tab", #selector(closeTab(_:)), "w"),
+            item("Close", #selector(closeTab(_:)), "w"),
         ])
         // These actions have no target, so they go to the focused terminal.
         menu("Edit", [
@@ -124,11 +183,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Smaller Text", #selector(smallerText(_:)), "-"),
             item("Default Text Size", #selector(defaultText(_:)), "0"),
             .separator(),
+            item("Zoom Pane", #selector(zoomPane(_:)), "\r", [.command, .shift]),
             item("Toggle Blur", #selector(toggleBlur(_:)), "u", [.command, .shift]),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
         menu("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Pane on the Left", #selector(focusLeft(_:)), String(UnicodeScalar(NSLeftArrowFunctionKey)!), [.command, .option]),
+            item("Pane on the Right", #selector(focusRight(_:)), String(UnicodeScalar(NSRightArrowFunctionKey)!), [.command, .option]),
+            item("Pane Above", #selector(focusUp(_:)), String(UnicodeScalar(NSUpArrowFunctionKey)!), [.command, .option]),
+            item("Pane Below", #selector(focusDown(_:)), String(UnicodeScalar(NSDownArrowFunctionKey)!), [.command, .option]),
+            .separator(),
             item("Next Tab", #selector(nextTab(_:)), "\t", .control),
             item("Previous Tab", #selector(previousTab(_:)), "\t", [.control, .shift]),
             .separator(),

@@ -56,6 +56,13 @@ final class SmokeTest {
     private func run() async throws {
         let preferences = Preferences.shared
         try await pause(5)
+        try expect(preferences.themeName == "Catppuccin Macchiato" && preferences.opacity == 0.8, "settings from 0.5 are carried over")
+        preferences.themeName = "Catppuccin Mocha"
+        preferences.opacity = 0.75
+        let parsed = ElectronImport.preferences(from: "# opacity = 0.5\nblur = \"none\"  # off\nfont_size=15\ninitial_cols = 100\ncursor_blink = false\n[theme]\nopacity = 0.4\n")
+        try expect(parsed.count == 4 && parsed["blur"] as? Bool == false && parsed["fontSize"] as? Double == 15
+                   && parsed["columns"] as? Int == 100 && parsed["cursorBlink"] as? Bool == false, "old settings file is read correctly")
+        try expect(app.hotKey.isRegistered, "drop-down hotkey is registered")
         try expect(preferences.font.fontName == "JetBrainsMonoNFM-Regular", "bundled Nerd Font is in use (\(preferences.font.fontName))")
         try expect(controller.session!.view.isUsingMetalRenderer, "Metal renderer is on")
         let environment = try await result(of: "echo $ZSH_NAME $TERM_PROGRAM $LANG", "env")
@@ -71,9 +78,55 @@ final class SmokeTest {
         try expect(controller.tabCount == 2, "a second tab opens")
         let cwd = try await result(of: "pwd -P", "cwd")
         try expect(cwd == sub, "the new tab starts in the same folder")
-        controller.closeCurrentTab()
+        controller.closeFocusedPane()
         try await pause(0.5)
         try expect(controller.tabCount == 1, "closing a tab leaves the other")
+        // Splits.
+        type("cd '\(sub)'\r")
+        try await pause(1)
+        controller.split(sideBySide: true)
+        try await pause(3)
+        try expect(controller.paneCount == 2, "the pane splits")
+        let beside = try await result(of: "pwd -P", "split-cwd")
+        try expect(beside == sub, "the new pane starts in the same folder")
+        let half = try await result(of: "stty size", "split-size")
+        try expect(Int(half.split(separator: " ").last ?? "0")! < 65, "the new pane has about half the width: \(half)")
+        let right = controller.session!
+        controller.focus(.left)
+        try expect(controller.session! !== right, "focus moves to the pane on the left")
+        controller.focus(.right)
+        try expect(controller.session! === right, "and back to the right")
+        controller.split(sideBySide: false)
+        try await pause(2)
+        try expect(controller.paneCount == 3, "a pane splits downwards")
+        controller.toggleZoom()
+        try await pause(1)
+        let zoomed = try await result(of: "stty size", "zoom-size")
+        try expect(zoomed == "30 120", "a zoomed pane fills the tab: \(zoomed)")
+        controller.toggleZoom()
+        controller.closeFocusedPane()
+        controller.closeFocusedPane()
+        try await pause(1)
+        try expect(controller.paneCount == 1 && controller.tabCount == 1, "closing panes leaves the first")
+
+        // A paste with several lines asks first; refusing it pastes nothing.
+        var asked = 0
+        PasteCheck.confirm = { _, lines in asked = lines; return false }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("touch '\(directory)/pasted'\necho two\n", forType: .string)
+        controller.session!.view.paste(self)
+        try await pause(1)
+        try expect(asked == 2 && !FileManager.default.fileExists(atPath: "\(directory)/pasted"), "risky paste is held back")
+        try expect(PasteCheck.riskyLines("one line") == nil && PasteCheck.riskyLines("run\n") == 1, "paste check")
+
+        app.toggleQuickTerminal()
+        try await pause(3)
+        try expect(app.quickTerminal?.window?.isVisible == true, "the drop-down terminal opens")
+        _ = try shell("/usr/sbin/screencapture -x '\(directory)/quick.png'")
+        app.toggleQuickTerminal()
+        try await pause(1)
+        controller.window!.makeKeyAndOrderFront(nil)
+
         controller.newTab(nil)
         try await pause(2)
         type("cd ~; clear; printf '\\ue0b0 \\uf09b \\ue725 -> != ===\\n\\033[7m reverse \\033[0m \\033[44m colour \\033[0m\\n'; ls -G /\r")
@@ -101,13 +154,21 @@ final class SmokeTest {
         try expect(blurred.red > 40 && blurred.green > 40, "what is behind still shows with blur on")
         try expect(blurred.contrast < clear.contrast / 2, "blur smears the stripes")
 
-        // For a person to look at: a picture behind the window in place of the stripes, and three tabs.
+        // For a person to look at: a picture behind the window in place of the stripes, three tabs and a split.
         stripes.contentView = Sky()
+        controller.select(0)
+        type("cd /usr/local; clear\r")
         controller.newTab(nil)
         try await pause(2)
-        type("cd /usr; clear\r")
+        type("cd /usr/share; clear\r")
         controller.select(1)
+        try await pause(1)
+        type("cd /usr; clear; ls -G /\r")
+        try await pause(1)
+        controller.split(sideBySide: true)
         try await pause(3)
+        type("clear; ls -G /usr\r")
+        try await pause(2)
         _ = try capture("showcase")
         stripes.contentView = Stripes()
 

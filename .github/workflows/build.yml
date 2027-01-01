@@ -1,8 +1,7 @@
 name: build
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: ['**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,84 +9,52 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  windows:
-    runs-on: windows-latest
+  mac:
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run dist:win -- --publish never
-      - name: Set up Starship in both PowerShell profiles
-        shell: pwsh
-        run: |
-          choco install starship -y --no-progress
-          foreach ($shell in 'pwsh', 'powershell') {
-            & $shell -NoProfile -Command "New-Item -ItemType File -Force `$PROFILE | Out-Null; Set-Content `$PROFILE 'Invoke-Expression (&starship init powershell)'"
-          }
-          "$env:ProgramFiles\starship\bin" | Out-File -Append $env:GITHUB_PATH
-      - run: node test/smoke-windows.mjs
-        env:
-          EXPECT_STARSHIP: '1'
-      - run: node test/screenshots.mjs
-        if: contains(github.event.head_commit.message, '[screenshots]')
+      - run: swift --version
+      - run: scripts/bundle.sh
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: windows
-          retention-days: 3
-          path: |
-            release/*.exe
-            release/*.zip
-            smoke*.png
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run dist:mac -- --publish never
-        env:
-          # electron-builder skips signing on pull requests to protect certificates. The signature here is
-          # ad hoc, with no secrets, and Apple silicon will not run the app without it.
-          CSC_FOR_PULL_REQUEST: 'true'
-      - name: Check the signatures
+          name: glassine-mac
+          retention-days: 30
+          path: build/*.dmg
+      - name: Smoke test with Starship
         run: |
-          for app in release/mac/Glassine.app release/mac-arm64/Glassine.app; do
-            codesign --verify --deep --strict --verbose=2 "$app"
+          brew install starship
+          export GLASSINE_SMOKE="$(cd "$(mktemp -d)" && pwd -P)"
+          export ZDOTDIR="$GLASSINE_SMOKE/zdot"
+          mkdir "$ZDOTDIR"
+          echo "eval \"\$($(command -v starship) init zsh)\"" > "$ZDOTDIR/.zshrc"
+          # Settings as Glassine 0.5 saved them, to check that they carry over.
+          export GLASSINE_IMPORT="$GLASSINE_SMOKE/config.toml"
+          printf 'theme_name = "Catppuccin Macchiato"\nopacity = 0.8\n' > "$GLASSINE_IMPORT"
+          # The runner account logs in with bash, and Finder starts apps without a locale.
+          export GLASSINE_SHELL=/bin/zsh
+          unset LANG LC_ALL LC_CTYPE
+          status=0
+          build/Glassine.app/Contents/MacOS/Glassine || status=$?
+          for f in "$GLASSINE_SMOKE"/*-window.png; do
+            name=$(basename "$f" .png)
+            echo "BEGIN $name"; base64 -i "$f" | fold -w 200; echo; echo "END $name"
           done
-      - run: node test/smoke-mac.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: macos
-          retention-days: 3
-          path: |
-            release/*.dmg
-            smoke*.png
+          exit $status
   release:
-    # Publishes once per version: bump "version" in package.json to release again.
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [windows, macos]
+    # Publishes once per version: change the VERSION file to release again.
+    if: github.ref == 'refs/heads/main'
+    needs: mac
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: windows, path: release }
-      - uses: actions/download-artifact@v4
-        with: { name: macos, path: release }
+        with: { name: glassine-mac, path: release }
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="v$(node -p 'require("./package.json").version')"
+          version="v$(cat VERSION)"
           if gh release view "$version" >/dev/null 2>&1; then echo "$version already released"; exit 0; fi
-          files=$(find release -name 'Glassine-*.exe' -o -name 'Glassine-*.zip' -o -name 'Glassine-*.dmg')
-          sha256sum $files | sed 's# .*/#  #' > SHA256SUMS.txt
-          gh release create "$version" $files SHA256SUMS.txt --target "$GITHUB_SHA" --title "Glassine ${version#v}" --notes-file RELEASE_NOTES.md
+          (cd release && sha256sum *.dmg) > SHA256SUMS.txt
+          gh release create "$version" release/*.dmg SHA256SUMS.txt --target "$GITHUB_SHA" --title "Glassine ${version#v}" --notes-file RELEASE_NOTES.md
