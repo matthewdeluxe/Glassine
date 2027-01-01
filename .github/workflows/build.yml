@@ -10,7 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    runs-on: macos-26
+    # The Apple silicon runners (macos-26) had no capacity on 2027-01-01. The build is universal either way.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - run: swift --version
