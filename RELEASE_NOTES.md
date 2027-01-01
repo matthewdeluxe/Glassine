@@ -1,12 +1,12 @@
-A new look on macOS.
+Glassine is now a native Mac app. One download of about 10 MB covers Apple silicon and Intel, and needs macOS 13 or later.
 
-**macOS**
-- Tabs sit in a tall title bar beside the window buttons, with a + button for a new tab
-- The terminal is a rounded panel inside a translucent frame
-- Background blur follows the window's rounded corners
-- The app is not notarized. After installing, open it once, then choose **System Settings > Privacy & Security > Open Anyway**.
+- Redesigned tab bar and a new icon
+- GPU text drawing, split panes, drop-down terminal (Option+`), multi-line paste warning
+- Command palette, SSH and custom profiles
+- Your `config.toml` from 0.5 keeps working, apart from custom shortcuts
 
-**Windows**
-- No changes you should notice. `Glassine-*-win-x64.exe` installs or upgrades per user; `.zip` is portable.
+Not in this version: broadcast input, prompt jumping and custom shortcuts.
 
-Both builds are unsigned.
+Windows is no longer developed. The last Windows build is [0.5.0](https://github.com/matthewdeluxe/Glassine/releases/tag/v0.5.0).
+
+**Install:** open the disk image and drag Glassine to Applications, replacing the old one. The app is not notarized, so on first launch use System Settings > Privacy & Security > Open Anyway.
