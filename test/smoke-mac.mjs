@@ -1,5 +1,6 @@
 // Runs the packaged macOS app: real pty, zsh, shell integration and the Mac shortcuts.
 import { _electron } from 'playwright';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -86,6 +87,29 @@ assert.equal(await page.locator('.settings').count(), 0);
 const closed = settings.waitForEvent('close');
 await settings.getByRole('button', { name: 'Done' }).click().catch(() => {});
 await closed;
+// What is really on screen: put a red window behind the terminal and read the pixels. Temporary probe.
+try {
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0], b = w.getBounds();
+    globalThis.backdrop = new BrowserWindow({ ...b, frame: false, backgroundColor: '#ff0000', hasShadow: false });
+    setTimeout(() => { w.moveTop(); w.focus(); }, 500);
+  });
+  for (const material of [null, 'under-window', 'fullscreen-ui', 'hud', 'sidebar', 'under-page', 'menu', 'popover', 'header']) {
+    await app.evaluate(({ BrowserWindow }, m) => BrowserWindow.getAllWindows().find(w => w !== globalThis.backdrop).setVibrancy(m), material);
+    await page.waitForTimeout(1500);
+    const file = join(data, `screen-${material}.png`);
+    execFileSync('screencapture', ['-x', file]);
+    const seen = await app.evaluate(({ BrowserWindow, nativeImage, screen }, file) => {
+      const w = BrowserWindow.getAllWindows().find(w => w !== globalThis.backdrop), b = w.getBounds();
+      const image = nativeImage.createFromPath(file), scale = image.getSize().width / screen.getPrimaryDisplay().size.width;
+      const crop = image.crop({ x: Math.round((b.x + b.width / 2) * scale), y: Math.round((b.y + b.height * 0.75) * scale), width: 1, height: 1 });
+      const [blue, green, red] = crop.toBitmap();
+      return { rgb: [red, green, blue], png: image.resize({ width: 700 }).toPNG().toString('base64') };
+    }, file);
+    console.log(`PROBE ${material}: rgb ${seen.rgb}`);
+    if (material === null || material === 'under-window') console.log(`BEGIN screen-${material}\n${seen.png.match(/.{1,200}/g).join('\n')}\nEND screen-${material}`);
+  }
+} catch (e) { console.log(`PROBE failed: ${e.message}`); }
 assert.deepEqual(errors, []);
 await app.close();
 console.log('mac smoke test passed');
