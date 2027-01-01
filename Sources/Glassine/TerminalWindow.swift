@@ -125,9 +125,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         do { try session.view.setUseMetal(true) } catch { NSLog("Metal is unavailable, drawing with CoreGraphics: \(error)") }
     }
 
-    @objc func newTab(_ sender: Any?) { newTab(Self.defaultProfile) }
+    @objc func newTab(_ sender: Any?) { openTab(Self.defaultProfile) }
 
-    func newTab(_ profile: Profile) {
+    func openTab(_ profile: Profile) {
         // The drop-down terminal has nowhere to show tabs.
         guard !quick else { return }
         let directory = session?.directory

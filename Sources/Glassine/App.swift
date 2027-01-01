@@ -153,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func openTab(_ profile: Profile) {
-        if let front, !front.quick { front.newTab(profile) } else { openWindow(directory: nil, profile: profile) }
+        if let front, !front.quick { front.openTab(profile) } else { openWindow(directory: nil, profile: profile) }
     }
 
     @objc func showPalette(_ sender: Any?) {
