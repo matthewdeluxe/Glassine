@@ -9,9 +9,9 @@ const data = realpathSync(mkdtempSync(join(tmpdir(), 'glassine-smoke-')));
 const sub = join(data, 'folder with space');
 mkdirSync(sub);
 const arch = process.arch === 'arm64' ? 'mac-arm64' : 'mac';
-// Start with the bare environment an app gets from Finder: no locale, no SHELL.
-const env = { ...process.env, TERM_USER_DATA: data, TERM_NO_CONFIRM: '1' };
-for (const k of ['SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE']) delete env[k];
+// No locale, as when Finder starts the app. zsh is the default on a Mac, but the CI account logs in with bash.
+const env = { ...process.env, SHELL: '/bin/zsh', TERM_USER_DATA: data, TERM_NO_CONFIRM: '1' };
+for (const k of ['LANG', 'LC_ALL', 'LC_CTYPE']) delete env[k];
 const app = await _electron.launch({ executablePath: resolve(`release/${arch}/Glassine.app/Contents/MacOS/Glassine`), env, colorScheme: 'dark' });
 const page = await app.firstWindow();
 const errors = [];
