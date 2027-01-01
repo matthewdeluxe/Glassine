@@ -2,6 +2,7 @@ import AppKit
 import CoreText
 import SwiftUI
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var windows: [TerminalWindowController] = []
     private(set) var settingsWindow: NSWindow?
@@ -138,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 @main
 enum Glassine {
+    @MainActor
     static func main() {
         let app = NSApplication.shared
         let delegate = AppDelegate()

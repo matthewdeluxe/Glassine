@@ -9,6 +9,7 @@ enum Metrics {
 
 /// The window's background: a frame around a rounded terminal panel. The two are painted side by side,
 /// never stacked, so that the transparency is the same everywhere.
+@MainActor
 final class RootView: NSView {
     override var isFlipped: Bool { true }
 

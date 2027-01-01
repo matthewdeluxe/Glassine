@@ -6,6 +6,7 @@ extension Notification.Name {
 }
 
 /// Settings, kept in the standard macOS preferences. Every change applies at once.
+@MainActor
 final class Preferences: ObservableObject {
     static let shared = Preferences()
     static let bundledFont = "JetBrainsMono NFM"
@@ -59,6 +60,7 @@ final class Preferences: ObservableObject {
     }
 }
 
+@MainActor
 struct SettingsView: View {
     @ObservedObject var preferences = Preferences.shared
 

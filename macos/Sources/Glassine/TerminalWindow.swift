@@ -2,6 +2,7 @@ import AppKit
 import SwiftTerm
 
 /// A window with its tabs in a tall title bar.
+@MainActor
 final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private let root = RootView()
     private var tabs: [(session: TerminalSession, pill: TabPill)] = []
@@ -41,7 +42,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         applyPreferences()
         NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged), name: .preferencesChanged, object: nil)
         // Keeps the directory shown in tab titles current for shells that do not report it.
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.updateTitles() }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.updateTitles() } }
     }
     required init?(coder: NSCoder) { fatalError() }
 

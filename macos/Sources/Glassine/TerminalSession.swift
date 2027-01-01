@@ -2,6 +2,7 @@ import AppKit
 import SwiftTerm
 
 /// One shell and the view that draws it.
+@MainActor
 final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
     let view: LocalProcessTerminalView
     private var reportedTitle = ""
