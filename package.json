@@ -1,6 +1,6 @@
 {
   "name": "glassine",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "A terminal for Windows and macOS",
   "main": "dist/main.js",
   "scripts": {
@@ -9,7 +9,9 @@
     "test": "node scripts/build.mjs && node --test test/*.test.mjs",
     "e2e": "node scripts/build.mjs && node test/e2e.mjs",
     "start": "npm run build && electron .",
-    "dist:win": "npm run build && electron-builder --win --x64"
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "postinstall": "node scripts/fix-pty.mjs",
+    "dist:mac": "npm run build && electron-builder --mac --x64 --arm64"
   },
   "author": "matthewdeluxe",
   "license": "UNLICENSED",
@@ -39,12 +41,12 @@
       "dist/**",
       "package.json",
       "!node_modules/node-pty/{src,scripts,deps,third_party,build}/**",
-      "!node_modules/node-pty/prebuilds/darwin-*/**",
       "!**/*.pdb",
       "!node_modules/@xterm/**"
     ],
     "asarUnpack": [
-      "node_modules/node-pty/**"
+      "node_modules/node-pty/**",
+      "dist/blur.node"
     ],
     "npmRebuild": false,
     "directories": {
@@ -57,12 +59,39 @@
         "nsis",
         "zip"
       ],
-      "artifactName": "${productName}-${version}-win-${arch}.${ext}"
+      "artifactName": "${productName}-${version}-win-${arch}.${ext}",
+      "files": [
+        "dist/**",
+        "package.json",
+        "!node_modules/node-pty/{src,scripts,deps,third_party,build}/**",
+        "!**/*.pdb",
+        "!node_modules/@xterm/**",
+        "!node_modules/node-pty/prebuilds/darwin-*/**"
+      ]
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "files": [
+        "dist/**",
+        "package.json",
+        "!node_modules/node-pty/{src,scripts,deps,third_party,build}/**",
+        "!**/*.pdb",
+        "!node_modules/@xterm/**",
+        "!node_modules/node-pty/prebuilds/win32-*/**"
+      ],
+      "icon": "assets/icon-mac.png",
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "notarize": false,
+      "target": [
+        "dmg"
+      ],
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     }
   }
 }

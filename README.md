@@ -2,8 +2,8 @@
 
 # Glassine
 
-A terminal for Windows, with macOS planned. Blur, tabs and split panes, PowerShell and Command Prompt, and a
-settings page that looks at home on Windows 11. Built on Electron, xterm.js and node-pty (ConPTY).
+A terminal for Windows and macOS. Blur, tabs and split panes, PowerShell, Command Prompt and zsh, and a
+Windows 11 style settings page. Built on Electron, xterm.js and node-pty (ConPTY).
 
 **[Download the latest release](../../releases/latest)**
 
@@ -25,13 +25,26 @@ settings page that looks at home on Windows 11. Built on Electron, xterm.js and 
 - Command palette, scrollback search, global drop-down terminal
 - Multi-line paste warning
 - Administrator sessions open in their own window with a red title bar (command palette or right-click)
-- Shell integration (PowerShell and CMD): new splits keep the working directory, jump between prompts, failed-command marks (PowerShell)
+- Shell integration (PowerShell, CMD and zsh): new splits keep the working directory, jump between prompts, failed-command marks (PowerShell and zsh)
 - Windows 11 style settings page (Ctrl+,) for theme, blur, opacity, font, window size and behavior, saved to a TOML file that also applies when edited by hand
 
 ## Install
 
 Download the installer or zip from [Releases](../../releases/latest). The build is not code-signed, so Windows SmartScreen
 shows a warning on first run. Blur needs Windows 11 22H2 or later.
+
+### macOS
+
+Download the `.dmg` for your Mac (`arm64` for Apple silicon, `x64` for Intel) and drag Glassine to Applications. The app is
+not notarized by Apple, so the first launch is blocked:
+
+1. Open Glassine once and dismiss the warning.
+2. In **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+3. Confirm with **Open**. Later launches are normal, until you install a newer version.
+
+On macOS, use Cmd where the table below says Ctrl+Shift (Cmd+T, Cmd+W, Cmd+D, Cmd+F, Cmd+K), with Cmd+Shift for split
+down (D), command palette (P), zoom (Enter), broadcast (I) and blur (U). Move between panes with Cmd+Option+Arrows, and use
+Cmd+1–9 to pick a tab. Settings open in their own window from **Glassine > Settings…** (Cmd+,). Settings are in `~/Library/Application Support/Glassine/config.toml`.
 
 ## Shortcuts (Windows)
 
@@ -61,6 +74,7 @@ Node 22 or later.
     npm test           # unit tests
     npm run e2e        # drives the app (Linux: xvfb-run -a npm run e2e)
     npm run dist:win   # installer and zip in release/
+    npm run dist:mac   # disk images for both Mac architectures (on a Mac)
 
 ## Not yet
 

@@ -2,11 +2,11 @@ import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, n
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import * as pty from 'node-pty';
 import { EDITABLE, loadConfig, setValue, TEMPLATE } from './config';
 import { detectProfiles } from './profiles';
-import { integrate } from './shellint';
+import { integrate, writeZshIntegration } from './shellint';
 import type { Config, Init, Profile } from '../shared';
 
 const APP_NAME = app.getName(); // productName in package.json
@@ -33,12 +33,17 @@ function openAdminWindow() {
 
 let config: Config, configError: string | undefined, profiles: Profile[];
 let quick: BrowserWindow | undefined;
+// macOS shows settings in a window of their own; elsewhere they are a page inside the terminal window.
+let settingsWindow: BrowserWindow | undefined;
+const terminalWindows = () => BrowserWindow.getAllWindows().filter(x => x !== settingsWindow);
+let lastTerminal: BrowserWindow | undefined;
 const paneCounts = new Map<number, number>();
 interface Session { proc: pty.IPty; owner: WebContents; unacked: number; paused: boolean }
 const sessions = new Map<number, Session>();
 let nextId = 1;
 
 const configPath = () => join(configDir, 'config.toml');
+let zshDir: string | undefined;
 
 let configText: string | undefined;
 const readText = () => { try { return readFileSync(configPath(), 'utf8'); } catch { return ''; /* first run */ } };
@@ -46,10 +51,14 @@ const readText = () => { try { return readFileSync(configPath(), 'utf8'); } catc
 function readConfig() {
   const text = configText = readText();
   ({ config, error: configError } = loadConfig(text, mac));
-  profiles = detectProfiles(process.platform, process.env, homedir(), config);
+  // Apps started from Finder may lack SHELL; the account record has the login shell.
+  const env = mac && !process.env.SHELL ? { ...process.env, SHELL: userInfo().shell ?? '/bin/zsh' } : process.env;
+  profiles = detectProfiles(process.platform, env, homedir(), config);
 }
 
 const init = (quickWindow: boolean): Init => ({ appName: APP_NAME, platform: process.platform, config, profiles, quick: quickWindow, elevated, configError });
+
+const macBlur: { setBlur(window: number, radius: number): number } | undefined = mac ? require(join(__dirname, 'blur.node')) : undefined;
 
 /** Blur is drawn by the OS behind the page; without blur, plain transparency is a whole-window opacity on Windows. */
 function applyEffects(w: BrowserWindow, blur = config.blur) {
@@ -57,7 +66,8 @@ function applyEffects(w: BrowserWindow, blur = config.blur) {
     w.setBackgroundMaterial(blur === 'none' ? 'none' : blur);
     w.setOpacity(blur === 'none' ? Math.max(0.5, config.opacity) : 1);
   } else if (mac) {
-    w.setVibrancy(blur === 'none' ? null : 'under-window');
+    // The media source id is "window:<CoreGraphics window number>:0".
+    macBlur!.setBlur(Number(w.getMediaSourceId().split(':')[1]), blur === 'none' ? 0 : 30);
   }
 }
 
@@ -76,15 +86,20 @@ function createWindow(isQuick = false): BrowserWindow {
     titleBarStyle: isQuick ? undefined : 'hidden',
     titleBarOverlay: !isQuick && !mac ? { color: '#00000000', symbolColor: config.theme.foreground, height: 32 } : undefined,
     backgroundColor: win32 || mac ? '#00000000' : config.theme.background,
-    ...(mac ? { transparent: true } : {}),
+    ...(mac ? { transparent: true, trafficLightPosition: { x: 12, y: 9 } } : {}),
     autoHideMenuBar: true,
     webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   (w as BrowserWindow & { isQuick?: boolean }).isQuick = isQuick;
   applyEffects(w);
+  // A window that has never been on screen may not take the blur yet.
+  if (mac) w.on('show', () => applyEffects(w));
+  // The drop-down terminal has to appear over whichever Space or full-screen app is in front.
+  if (mac && isQuick) w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   const wc = w.webContents, wcId = wc.id;
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', e => e.preventDefault());
+  w.on('focus', () => { lastTerminal = w; });
   w.on('close', e => {
     const n = paneCounts.get(wcId) ?? 0;
     if (config.confirm_close && n > 1 && !process.env.TERM_NO_CONFIRM) {
@@ -97,15 +112,36 @@ function createWindow(isQuick = false): BrowserWindow {
     for (const [id, s] of sessions) if (s.owner === wc) { sessions.delete(id); try { s.proc.kill(); } catch { /* already gone */ } }
     if (isQuick) quick = undefined;
     // A hidden quick terminal must not keep the app running unseen.
-    else if (!BrowserWindow.getAllWindows().some(x => x !== quick)) quick?.destroy();
+    else if (!terminalWindows().some(x => x !== quick)) quick?.destroy();
+    if (lastTerminal === w) lastTerminal = undefined;
   });
   w.loadFile(join(__dirname, 'index.html'), { query: { quick: isQuick ? '1' : '0' } });
   return w;
 }
 
+function openSettingsWindow() {
+  // The drop-down terminal floats above other windows and would cover the settings.
+  quick?.hide();
+  if (settingsWindow) { settingsWindow.show(); return settingsWindow.focus(); }
+  const w = settingsWindow = new BrowserWindow({
+    width: 780, height: 620, minWidth: 640, minHeight: 420, title: 'Settings', fullscreenable: false, show: false,
+    webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.once('ready-to-show', () => w.show());
+  w.on('closed', () => { settingsWindow = undefined; });
+  w.loadFile(join(__dirname, 'index.html'), { query: { settings: '1' } });
+}
+
 function toggleQuick() {
   if (!quick) { quick = createWindow(true); quick.once('ready-to-show', () => quick?.show()); return; }
-  if (quick.isVisible() && quick.isFocused()) return quick.hide();
+  if (quick.isVisible() && quick.isFocused()) {
+    quick.hide();
+    // With nothing else on screen, hand the keyboard back to the app that had it.
+    if (mac && !BrowserWindow.getAllWindows().some(x => x !== quick && x.isVisible())) app.hide();
+    return;
+  }
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   quick.setBounds({ x: area.x, y: area.y, width: area.width, height: Math.round(area.height * 0.45) });
   quick.show(); quick.focus();
@@ -129,6 +165,7 @@ function reload() {
   const recolored = config.theme.background !== old.theme.background || config.theme.foreground !== old.theme.foreground;
   if (recolored) applyTheme();
   for (const w of BrowserWindow.getAllWindows()) {
+    if (w === settingsWindow) { w.webContents.send('config', init(false)); continue; }
     const isQuick = !!(w as BrowserWindow & { isQuick?: boolean }).isQuick;
     if (recolored && win32 && !isQuick) w.setTitleBarOverlay({ color: '#00000000', symbolColor: config.theme.foreground, height: 32 });
     if (config.blur !== old.blur || config.opacity !== old.opacity) applyEffects(w);
@@ -147,7 +184,9 @@ ipcMain.handle('spawn', (e, profileId: string, cols: number, rows: number, cwd?:
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
   Object.assign(env, { TERM_PROGRAM: APP_NAME, COLORTERM: 'truecolor' });
   if (!win32) env.TERM = 'xterm-256color';
-  const args = integrate(p, env, config.shell_integration);
+  // Finder starts apps without a locale, which breaks non-ASCII text in shells and prompts.
+  if (mac && !env.LANG && !env.LC_ALL && !env.LC_CTYPE) env.LANG = 'en_US.UTF-8';
+  const args = integrate(p, env, config.shell_integration, zshDir);
   try {
     const proc = pty.spawn(p.command, args, {
       name: 'xterm-256color', cols, rows, env,
@@ -200,6 +239,16 @@ ipcMain.handle('set-setting', (_e, key: string, value: unknown) => {
   }
   reload();
 });
+ipcMain.on('settings-window', () => { if (mac) openSettingsWindow(); });
+// Dragging a slider in the settings window shows its effect in the terminals before it is saved.
+ipcMain.on('preview', (e, key: string, value: unknown) => {
+  if (e.sender !== settingsWindow?.webContents || !EDITABLE.includes(key)) return;
+  for (const w of terminalWindows()) w.webContents.send('preview', key, value);
+});
+ipcMain.handle('terminal-size', async () => {
+  const w = lastTerminal ?? terminalWindows().find(x => x !== quick);
+  return w ? w.webContents.executeJavaScript('window.gridSize()') : undefined;
+});
 ipcMain.on('admin-window', () => { if (win32 && !elevated) openAdminWindow(); });
 // The renderer knows the cell size, so it asks for the pixel difference that gives the wanted grid.
 ipcMain.handle('grow-window', (e, dw: number, dh: number) => {
@@ -229,6 +278,28 @@ ipcMain.on('menu', (e, hasSelection: boolean) => {
   ]).popup({ window: BrowserWindow.fromWebContents(e.sender)! });
 });
 
+/** The macOS menu bar. Terminal shortcuts are handled in the page first, so these never steal them. */
+const macMenu = () => Menu.buildFromTemplate([
+  { label: APP_NAME, submenu: [
+    { role: 'about' },
+    { type: 'separator' },
+    { label: 'Settings…', accelerator: 'Cmd+,', click: openSettingsWindow },
+    { type: 'separator' },
+    { role: 'services' },
+    { type: 'separator' },
+    { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+    { type: 'separator' },
+    { role: 'quit' },
+  ] },
+  { label: 'File', submenu: [
+    { label: 'New Window', accelerator: 'Cmd+N', click: () => createWindow() },
+    { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' },
+  ] },
+  { role: 'editMenu' },
+  { role: 'windowMenu' },
+]);
+const hasWindow = () => terminalWindows().some(x => x !== quick);
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { createWindow(); });
@@ -236,8 +307,9 @@ else {
     mkdirSync(app.getPath('userData'), { recursive: true });
     mkdirSync(configDir, { recursive: true });
     if (!existsSync(configPath())) writeFileSync(configPath(), TEMPLATE);
+    if (!win32) try { zshDir = writeZshIntegration(app.getPath('userData')); } catch { /* shells then start unintegrated */ }
     readConfig();
-    Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    Menu.setApplicationMenu(mac ? macMenu() : null);
     let timer: NodeJS.Timeout | undefined;
     watch(configDir, (_t, file) => {
       if (file && file !== 'config.toml') return;
@@ -246,7 +318,8 @@ else {
     registerHotkey();
     applyTheme();
     createWindow();
-    app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+    // The hidden drop-down terminal does not count: a Dock click must still open a window.
+    app.on('activate', () => { if (!hasWindow()) createWindow(); });
   });
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => { if (!mac) app.quit(); });
