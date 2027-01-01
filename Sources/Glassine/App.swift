@@ -3,7 +3,7 @@ import CoreText
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) var windows: [TerminalWindowController] = []
     private(set) var settingsWindow: NSWindow?
 
@@ -82,9 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func openWindow(directory: String?) {
+    func openWindow(directory: String?, profile: Profile? = nil) {
         let previous = front?.window
-        let controller = TerminalWindowController(directory: directory)
+        let controller = TerminalWindowController(directory: directory, profile: profile)
         controller.onClose = { [weak self, weak controller] in self?.windows.removeAll { $0 === controller } }
         windows.append(controller)
         if let previous, let window = controller.window {
@@ -122,6 +122,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         view.send(txt: "\u{0c}")
     }
 
+    func commands() -> [Command] {
+        Preferences.shared.refreshProfiles()
+        var list: [Command] = []
+        for profile in Preferences.shared.profiles {
+            list.append(Command(title: "New tab: \(profile.name)") { [weak self] in self?.openTab(profile) })
+            list.append(Command(title: "Split with: \(profile.name)") { [weak self] in self?.front?.split(sideBySide: true, profile: profile) })
+        }
+        func add(_ title: String, _ keys: String = "", _ run: @escaping () -> Void) {
+            list.append(Command(title: title, keys: keys, run: run))
+        }
+        add("New window", "⌘N") { [weak self] in self?.newWindow(nil) }
+        add("New tab", "⌘T") { [weak self] in self?.newTab(nil) }
+        add("Split right", "⌘D") { [weak self] in self?.splitRight(nil) }
+        add("Split down", "⇧⌘D") { [weak self] in self?.splitDown(nil) }
+        add("Zoom pane", "⇧⌘↩") { [weak self] in self?.zoomPane(nil) }
+        add("Close pane", "⌘W") { [weak self] in self?.closeTab(nil) }
+        add("Clear", "⌘K") { [weak self] in self?.clearTerminal(nil) }
+        add("Find", "⌘F") { [weak self] in
+            let item = NSMenuItem()
+            item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
+            self?.front?.session?.view.performFindPanelAction(item)
+        }
+        add("Toggle blur", "⇧⌘U") { Preferences.shared.blur.toggle() }
+        for theme in Theme.all { add("Theme: \(theme.name)") { Preferences.shared.themeName = theme.name } }
+        add("Drop-down terminal", "⌥`") { [weak self] in self?.toggleQuickTerminal() }
+        add("Settings", "⌘,") { [weak self] in self?.showSettings(nil) }
+        add("Open config.toml") { Preferences.shared.openFile() }
+        return list
+    }
+
+    private func openTab(_ profile: Profile) {
+        if let front, !front.quick { front.newTab(profile) } else { openWindow(directory: nil, profile: profile) }
+    }
+
+    @objc func showPalette(_ sender: Any?) {
+        if front == nil { openWindow(directory: nil) }
+        front?.togglePalette(commands())
+    }
+
+    /// Fills the "New Tab With" menu each time it opens.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        Preferences.shared.refreshProfiles()
+        menu.removeAllItems()
+        for profile in Preferences.shared.profiles {
+            let item = NSMenuItem(title: profile.name, action: #selector(newTabWithProfile(_:)), keyEquivalent: "")
+            item.representedObject = profile.name
+            menu.addItem(item)
+        }
+    }
+
+    @objc func newTabWithProfile(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String,
+              let profile = Preferences.shared.profiles.first(where: { $0.name == name }) else { return }
+        openTab(profile)
+    }
+
+    @objc func openConfig(_ sender: Any?) { Preferences.shared.openFile() }
+
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
@@ -150,10 +208,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.tag = tag
             return item
         }
+        let profileMenu = NSMenuItem(title: "New Tab With", action: nil, keyEquivalent: "")
+        profileMenu.submenu = NSMenu(title: "New Tab With")
+        profileMenu.submenu?.delegate = self
         menu("Glassine", [
             item("About Glassine", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
             item("Settings…", #selector(showSettings(_:)), ","),
+            item("Open config.toml", #selector(openConfig(_:))),
             .separator(),
             item("Hide Glassine", #selector(NSApplication.hide(_:)), "h"),
             item("Quit Glassine", #selector(NSApplication.terminate(_:)), "q"),
@@ -161,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu("File", [
             item("New Window", #selector(newWindow(_:)), "n"),
             item("New Tab", #selector(newTab(_:)), "t"),
+            profileMenu,
             item("Split Right", #selector(splitRight(_:)), "d"),
             item("Split Down", #selector(splitDown(_:)), "d", [.command, .shift]),
             item("Drop-down Terminal", #selector(quickTerminalMenu(_:)), "`", .option),
@@ -183,6 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Smaller Text", #selector(smallerText(_:)), "-"),
             item("Default Text Size", #selector(defaultText(_:)), "0"),
             .separator(),
+            item("Command Palette", #selector(showPalette(_:)), "p", [.command, .shift]),
             item("Zoom Pane", #selector(zoomPane(_:)), "\r", [.command, .shift]),
             item("Toggle Blur", #selector(toggleBlur(_:)), "u", [.command, .shift]),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),

@@ -59,9 +59,21 @@ final class SmokeTest {
         try expect(preferences.themeName == "Catppuccin Macchiato" && preferences.opacity == 0.8, "settings from 0.5 are carried over")
         preferences.themeName = "Catppuccin Mocha"
         preferences.opacity = 0.75
-        let parsed = ElectronImport.preferences(from: "# opacity = 0.5\nblur = \"none\"  # off\nfont_size=15\ninitial_cols = 100\ncursor_blink = false\n[theme]\nopacity = 0.4\n")
-        try expect(parsed.count == 4 && parsed["blur"] as? Bool == false && parsed["fontSize"] as? Double == 15
-                   && parsed["columns"] as? Int == 100 && parsed["cursorBlink"] as? Bool == false, "old settings file is read correctly")
+        let parsed = Config.parse("# opacity = 0.5\nblur = \"none\"  # off\nfont_size=15\n[theme]\nbackground = \"#000000\"\n[[profiles]]\nname = 'Logs'\ncommand = \"tail\"\nargs = [\"-f\", \"a b\"]\n")
+        try expect(parsed.values.count == 2 && parsed.values["font_size"] as? Double == 15 && parsed.theme["background"] == "#000000"
+                   && parsed.profiles == [CustomProfile(name: "Logs", command: "tail", args: ["-f", "a b"])], "config file is read correctly")
+        let rewritten = Config.setting("opacity", to: 0.5, in: "# opacity = 0.75   # range\n[theme]\n")
+        try expect(rewritten == "opacity = 0.5   # range\n[theme]\n", "a saved setting keeps the comments: \(rewritten)")
+        let saved = try String(contentsOf: preferences.file, encoding: .utf8)
+        try expect(saved.contains("theme_name = \"Catppuccin Mocha\""), "settings are written to the config file")
+        try expect(Profiles.sshHosts("Host alpha beta *.lan\n  HostName x\nhost=gamma\nHost -bad\n") == ["alpha", "beta", "gamma"], "SSH hosts are listed")
+
+        // Edited by hand: applies without a restart, and adds a profile.
+        try (saved + "\n[[profiles]]\nname = \"Marker\"\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"echo ran > '\(directory)/marker'; exit 3\"]\n")
+            .write(to: preferences.file, atomically: true, encoding: .utf8)
+        try await pause(2.5)
+        let names = preferences.profiles.map(\.name)
+        try expect(names == ["zsh", "SSH: example", "Marker"], "profiles: \(names)")
         try expect(app.hotKey.isRegistered, "drop-down hotkey is registered")
         try expect(preferences.font.fontName == "JetBrainsMonoNFM-Regular", "bundled Nerd Font is in use (\(preferences.font.fontName))")
         try expect(controller.session!.view.isUsingMetalRenderer, "Metal renderer is on")
@@ -118,6 +130,18 @@ final class SmokeTest {
         try await pause(1)
         try expect(asked == 2 && !FileManager.default.fileExists(atPath: "\(directory)/pasted"), "risky paste is held back")
         try expect(PasteCheck.riskyLines("one line") == nil && PasteCheck.riskyLines("run\n") == 1, "paste check")
+
+        app.showPalette(nil)
+        try await pause(1)
+        try expect(controller.palette != nil, "the command palette opens")
+        _ = try capture("palette")
+        controller.palette!.run(matching: "tab marker")
+        try await pause(3)
+        try expect(controller.palette == nil && controller.tabCount == 2, "a palette command opens a profile tab")
+        try expect(FileManager.default.fileExists(atPath: "\(directory)/marker"), "the profile's command ran")
+        try expect(controller.session!.profile.name == "Marker", "a failed profile stays open")
+        controller.closeFocusedPane()
+        try await pause(1)
 
         app.toggleQuickTerminal()
         try await pause(3)

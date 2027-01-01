@@ -2,9 +2,10 @@ Glassine is now a native Mac app. One download of about 10 MB covers Apple silic
 
 - Redesigned tab bar and a new icon
 - GPU text drawing, split panes, drop-down terminal (Option+`), multi-line paste warning
-- Settings from 0.5 are carried over, apart from custom colours, shortcuts and profiles
+- Command palette, SSH and custom profiles
+- Your `config.toml` from 0.5 keeps working, apart from custom shortcuts
 
-Not in this version: command palette, SSH and custom profiles, the settings file, broadcast input and prompt jumping.
+Not in this version: broadcast input, prompt jumping and custom shortcuts.
 
 Windows is no longer developed. The last Windows build is [0.5.0](https://github.com/matthewdeluxe/Glassine/releases/tag/v0.5.0).
 

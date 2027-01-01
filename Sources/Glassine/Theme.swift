@@ -3,9 +3,9 @@ import SwiftTerm
 
 struct Theme {
     let name: String
-    let background, foreground, cursor, selection: UInt32
+    var background, foreground, cursor, selection: UInt32
     /// The sixteen ANSI colours.
-    let ansi: [UInt32]
+    var ansi: [UInt32]
 
     private static func catppuccin(_ name: String, base: UInt32, text: UInt32, rose: UInt32, s1: UInt32, s2: UInt32,
                                    red: UInt32, green: UInt32, yellow: UInt32, blue: UInt32, pink: UInt32, teal: UInt32,
@@ -22,6 +22,25 @@ struct Theme {
               ansi: [0x5c5f77, 0xd20f39, 0x40a02b, 0xdf8e1d, 0x1e66f5, 0xea76cb, 0x179299, 0xacb0be,
                      0x6c6f85, 0xd20f39, 0x40a02b, 0xdf8e1d, 0x1e66f5, 0xea76cb, 0x179299, 0xbcc0cc]),
     ]
+
+    private static let ansiNames = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "brightBlack", "brightRed",
+                                    "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"]
+
+    /// With `#rrggbb` colours from the `[theme]` table of `config.toml`.
+    func overriding(_ colours: [String: String]) -> Theme {
+        var theme = self
+        for (key, text) in colours {
+            guard text.count == 7, text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { continue }
+            switch key {
+            case "background": theme.background = value
+            case "foreground": theme.foreground = value
+            case "cursor": theme.cursor = value
+            case "selectionBackground": theme.selection = value
+            default: if let index = Theme.ansiNames.firstIndex(of: key) { theme.ansi[index] = value }
+            }
+        }
+        return theme
+    }
 
     static func named(_ name: String) -> Theme { all.first { $0.name == name } ?? all[0] }
 

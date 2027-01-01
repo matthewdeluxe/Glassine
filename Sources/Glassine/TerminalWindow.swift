@@ -35,7 +35,15 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     var paneCount: Int { tab?.root.sessions.count ?? 0 }
     var sessionCount: Int { tabs.reduce(0) { $0 + $1.root.sessions.count } }
 
-    init(directory: String? = nil, quick: Bool = false) {
+    private(set) var palette: PaletteView?
+
+    /// The profile new tabs open, which is the login shell unless another is chosen.
+    private static var defaultProfile: Profile {
+        let preferences = Preferences.shared
+        return preferences.profiles.first { $0.name == preferences.defaultProfile } ?? Profiles.loginShell
+    }
+
+    init(directory: String? = nil, quick: Bool = false, profile: Profile? = nil) {
         self.quick = quick
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -63,7 +71,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
                 window.standardWindowButton(type)?.isHidden = true
             }
         }
-        let first = makeSession()
+        let first = makeSession(profile ?? Self.defaultProfile)
         tabs = [Tab(first)]
         tabs[0].pill.isHidden = quick
         wire(tabs[0])
@@ -90,8 +98,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
                       height: ceil(cells.height) + Metrics.padding.top + Metrics.padding.bottom + Metrics.titleBar + Metrics.margin)
     }
 
-    private func makeSession() -> TerminalSession {
-        let session = TerminalSession()
+    private func makeSession(_ profile: Profile) -> TerminalSession {
+        let session = TerminalSession(profile)
         session.onTitleChange = { [weak self] in self?.updateTitles() }
         session.onExit = { [weak self, weak session] in
             guard let self, let session else { return }
@@ -117,11 +125,13 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         do { try session.view.setUseMetal(true) } catch { NSLog("Metal is unavailable, drawing with CoreGraphics: \(error)") }
     }
 
-    @objc func newTab(_ sender: Any?) {
+    @objc func newTab(_ sender: Any?) { newTab(Self.defaultProfile) }
+
+    func newTab(_ profile: Profile) {
         // The drop-down terminal has nowhere to show tabs.
         guard !quick else { return }
         let directory = session?.directory
-        let added = makeSession()
+        let added = makeSession(profile)
         let tab = Tab(added)
         tabs.append(tab)
         wire(tab)
@@ -133,12 +143,13 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Divides the focused pane; the new shell starts in the same folder.
-    func split(sideBySide: Bool) {
+    func split(sideBySide: Bool, profile: Profile? = nil) {
         guard let tab else { return }
         let size = tab.focused.view.frame.size
         guard sideBySide ? size.width > 240 : size.height > 120 else { NSSound.beep(); return }
         let directory = tab.focused.directory
-        let added = makeSession()
+        // A plain split is another of the same, so splitting an SSH pane reaches the same host.
+        let added = makeSession(profile ?? tab.focused.profile)
         tab.zoomed = false
         tab.root = tab.root.dividing(tab.focused, with: added, sideBySide: sideBySide)
         tab.focused = added
@@ -174,6 +185,22 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         tab.focused = found
         layoutViews()
         updateTitles()
+    }
+
+    func togglePalette(_ commands: [Command]) {
+        if palette != nil { return closePalette() }
+        let view = PaletteView(commands: commands)
+        view.onClose = { [weak self] in self?.closePalette() }
+        palette = view
+        root.addSubview(view)
+        layoutViews()
+        view.focus()
+    }
+
+    func closePalette() {
+        palette?.removeFromSuperview()
+        palette = nil
+        if let session { window?.makeFirstResponder(session.view) }
     }
 
     func select(_ index: Int) {
@@ -260,6 +287,11 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         }
         plus.frame = NSRect(x: left + CGFloat(tabs.count) * width + 8, y: 12, width: 28, height: 28)
         root.activeTab = quick ? nil : tab.pill.frame
+        if let palette {
+            let width = min(520, root.bounds.width - 40)
+            palette.frame = NSRect(x: ((root.bounds.width - width) / 2).rounded(), y: root.titleBar + 8,
+                                   width: width, height: min(360, root.bounds.height - root.titleBar - 20))
+        }
         if !quick { placeWindowButtons() }
         root.needsDisplay = true
     }

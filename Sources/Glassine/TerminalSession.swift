@@ -9,18 +9,13 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
     var onTitleChange: (() -> Void)?
     var onExit: (() -> Void)?
 
-    /// The account's login shell, unless the automated test names another.
-    private let program: String = {
-        let environment = ProcessInfo.processInfo.environment
-        if let path = environment["GLASSINE_SHELL"] { return path }
-        if let entry = getpwuid(getuid()), let path = entry.pointee.pw_shell { return String(cString: path) }
-        return environment["SHELL"] ?? "/bin/zsh"
-    }()
+    let profile: Profile
 
-    override init() {
+    init(_ profile: Profile) {
+        self.profile = profile
         let preferences = Preferences.shared
         view = PaneView(frame: .zero, font: preferences.font,
-                                        options: TerminalOptions(scrollback: preferences.scrollback))
+                        options: TerminalOptions(scrollback: preferences.scrollback))
         super.init()
         view.processDelegate = self
         view.resize(cols: preferences.columns, rows: preferences.rows)
@@ -37,9 +32,10 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
             environment["LANG"] = "en_US.UTF-8"
         }
         // A leading hyphen makes it a login shell, as other Mac terminals do.
-        view.startProcess(executable: program, args: [], environment: environment.map { "\($0.key)=\($0.value)" },
-                          execName: "-" + (program as NSString).lastPathComponent,
-                          currentDirectory: directory ?? NSHomeDirectory())
+        view.startProcess(executable: profile.command, args: profile.args,
+                          environment: environment.map { "\($0.key)=\($0.value)" },
+                          execName: profile.isLoginShell ? "-" + profile.name : nil,
+                          currentDirectory: profile.cwd ?? directory ?? NSHomeDirectory())
     }
 
     func apply() {
@@ -73,9 +69,8 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
 
     var title: String {
         if !reportedTitle.isEmpty { return reportedTitle }
-        let name = (program as NSString).lastPathComponent
-        guard let directory else { return name }
-        return "\(name) \((directory as NSString).abbreviatingWithTildeInPath)"
+        guard profile.isLoginShell, let directory else { return profile.name }
+        return "\(profile.name) \((directory as NSString).abbreviatingWithTildeInPath)"
     }
 
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
@@ -84,6 +79,13 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
         onTitleChange?()
     }
     func hostCurrentDirectoryUpdate(source: SwiftTerm.TerminalView, directory: String?) { onTitleChange?() }
-    func processTerminated(source: SwiftTerm.TerminalView, exitCode: Int32?) { onExit?() }
+    func processTerminated(source: SwiftTerm.TerminalView, exitCode: Int32?) {
+        // A profile that failed, such as an unreachable SSH host, stays so that its message can be read.
+        if !profile.isLoginShell && exitCode != 0 {
+            view.feed(text: "\r\n[\(profile.name) ended\(exitCode.map { " with code \($0)" } ?? ""). Press Cmd+W to close.]\r\n")
+        } else {
+            onExit?()
+        }
+    }
     func processFailedToStart(source: SwiftTerm.TerminalView, error: LocalProcessError) {}
 }

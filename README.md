@@ -20,7 +20,9 @@ A small terminal for macOS, with a translucent, blurred window. Written in Swift
 - Blur and adjustable opacity, each optional
 - Tabs in the title bar, and split panes with resize and zoom
 - Drop-down terminal from any app with Option+`
+- Command palette, and profiles for the hosts in `~/.ssh/config` or your own commands
 - A warning before pasting several lines
+- Settings window, backed by a `config.toml` that also applies when edited by hand
 - JetBrains Mono Nerd Font included; Catppuccin Mocha by default, with Macchiato, Frappé and Latte
 - Your login shell as usual, including Starship and oh-my-posh
 - GPU text drawing with Metal
@@ -41,6 +43,7 @@ notarized by Apple, so the first launch is blocked:
 | New window / new tab | Cmd+N / Cmd+T |
 | Split right / down | Cmd+D / Cmd+Shift+D |
 | Move between panes | Cmd+Option+Arrows |
+| Command palette | Cmd+Shift+P |
 | Zoom pane | Cmd+Shift+Return |
 | Close pane or tab | Cmd+W |
 | Next tab / tab N | Ctrl+Tab / Cmd+1–9 |
@@ -49,6 +52,8 @@ notarized by Apple, so the first launch is blocked:
 | Toggle blur | Cmd+Shift+U |
 | Settings | Cmd+, |
 | Drop-down terminal (from any app) | Option+` |
+
+Settings live in `~/Library/Application Support/Glassine/config.toml`.
 
 ## Windows
 

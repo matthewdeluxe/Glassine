@@ -27,9 +27,11 @@ jobs:
           export ZDOTDIR="$GLASSINE_SMOKE/zdot"
           mkdir "$ZDOTDIR"
           echo "eval \"\$($(command -v starship) init zsh)\"" > "$ZDOTDIR/.zshrc"
-          # Settings as Glassine 0.5 saved them, to check that they carry over.
-          export GLASSINE_IMPORT="$GLASSINE_SMOKE/config.toml"
-          printf 'theme_name = "Catppuccin Macchiato"\nopacity = 0.8\n' > "$GLASSINE_IMPORT"
+          # Settings as Glassine 0.5 saved them, to check that they carry over, and a stand-in SSH file.
+          export GLASSINE_CONFIG="$GLASSINE_SMOKE/config.toml"
+          printf 'theme_name = "Catppuccin Macchiato"\nopacity = 0.8\n' > "$GLASSINE_CONFIG"
+          export GLASSINE_SSH_CONFIG="$GLASSINE_SMOKE/ssh_config"
+          printf 'Host example\n  HostName example.invalid\n' > "$GLASSINE_SSH_CONFIG"
           # The runner account logs in with bash, and Finder starts apps without a locale.
           export GLASSINE_SHELL=/bin/zsh
           unset LANG LC_ALL LC_CTYPE
