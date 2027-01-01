@@ -57,7 +57,7 @@ final class RootView: NSView {
         frame.append(sheet)
         frame.windingRule = .evenOdd
         // The background, darkened, so that the title bar sits behind the sheet.
-        let darker = NSColor(hex: theme.background).blended(withFraction: theme.isLight ? 0.1 : 0.35, of: NSColor(hex: 0))!
+        let darker = NSColor(hex: theme.background).blended(withFraction: theme.isLight ? 0.1 : 0.45, of: NSColor(hex: 0))!
         darker.withAlphaComponent(alpha).setFill()
         frame.fill()
         if let tab = activeTab {
