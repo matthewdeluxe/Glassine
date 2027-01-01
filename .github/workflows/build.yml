@@ -24,7 +24,10 @@ jobs:
       - name: Smoke test with Starship
         timeout-minutes: 10
         run: |
-          brew install starship
+          # The official binary: Homebrew builds Starship from source on Intel Macs, which takes far too long.
+          arch=$(uname -m); [ "$arch" = arm64 ] && arch=aarch64
+          curl -fsSL "https://github.com/starship/starship/releases/latest/download/starship-$arch-apple-darwin.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP:$PATH"
           export GLASSINE_SMOKE="$(cd "$(mktemp -d)" && pwd -P)"
           export ZDOTDIR="$GLASSINE_SMOKE/zdot"
           mkdir "$ZDOTDIR"
