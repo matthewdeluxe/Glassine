@@ -320,14 +320,14 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Centres the close, minimise and zoom buttons in the taller title bar.
+    /// Lines the close, minimise and zoom buttons up with the text of the tabs.
     private func placeWindowButtons() {
         guard let window, !window.styleMask.contains(.fullScreen) else { return }
         let types: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
         for (i, type) in types.enumerated() {
             guard let button = window.standardWindowButton(type), let bar = button.superview else { continue }
             button.setFrameOrigin(NSPoint(x: 16 + CGFloat(i) * 20,
-                                          y: bar.bounds.height - Metrics.titleBar / 2 - button.frame.height / 2))
+                                          y: bar.bounds.height - (Metrics.tabTop + Metrics.titleBar) / 2 - button.frame.height / 2))
         }
     }
 

@@ -56,9 +56,9 @@ final class RootView: NSView {
         let frame = NSBezierPath(rect: bounds)
         frame.append(sheet)
         frame.windingRule = .evenOdd
-        // The background, a little toward the text colour.
-        let mixed = NSColor(hex: theme.background).blended(withFraction: 0.13, of: NSColor(hex: theme.foreground))!
-        mixed.withAlphaComponent(alpha).setFill()
+        // The background, darkened, so that the title bar sits behind the sheet.
+        let darker = NSColor(hex: theme.background).blended(withFraction: theme.isLight ? 0.1 : 0.35, of: NSColor(hex: 0))!
+        darker.withAlphaComponent(alpha).setFill()
         frame.fill()
         if let tab = activeTab {
             Metrics.accent.setFill()
