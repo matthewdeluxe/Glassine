@@ -37,6 +37,7 @@ jobs:
         if: always()
         with:
           name: windows
+          retention-days: 3
           path: |
             release/*.exe
             release/*.zip
@@ -61,6 +62,7 @@ jobs:
         if: always()
         with:
           name: macos
+          retention-days: 3
           path: |
             release/*.dmg
             release/*.zip
