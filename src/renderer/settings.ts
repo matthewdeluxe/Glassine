@@ -2,12 +2,13 @@ import type { Config, Init } from '../shared';
 import { THEMES } from '../themes';
 
 type Value = string | number | boolean;
+type Size = { cols: number; rows: number };
 export interface Host {
   state: () => Init;
   preview: (key: keyof Config, value: Value) => void;
   save: (key: keyof Config, value: Value) => void;
   openFile: () => void;
-  currentSize: () => { cols: number; rows: number };
+  currentSize: () => Size | undefined | Promise<Size | undefined>;
   close: () => void;
 }
 
@@ -142,7 +143,7 @@ export function settingsPanel(host: Host) {
   size.append(cols, el('span', '', '×'), rows);
   card('Initial window size', 'Columns × rows for new windows', '', size);
   const use = el('button', 'btn', 'Use current size');
-  use.onclick = () => { const s = host.currentSize(); host.save('initial_cols', s.cols); host.save('initial_rows', s.rows); };
+  use.onclick = async () => { const s = await host.currentSize(); if (s) { host.save('initial_cols', s.cols); host.save('initial_rows', s.rows); } };
   card('Match this window', 'Copies the size of the focused pane', '', use);
   const hotkey = el('input');
   hotkey.spellcheck = false;

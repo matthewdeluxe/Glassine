@@ -33,6 +33,10 @@ function openAdminWindow() {
 
 let config: Config, configError: string | undefined, profiles: Profile[];
 let quick: BrowserWindow | undefined;
+// macOS shows settings in a window of their own; elsewhere they are a page inside the terminal window.
+let settingsWindow: BrowserWindow | undefined;
+const terminalWindows = () => BrowserWindow.getAllWindows().filter(x => x !== settingsWindow);
+let lastTerminal: BrowserWindow | undefined;
 const paneCounts = new Map<number, number>();
 interface Session { proc: pty.IPty; owner: WebContents; unacked: number; paused: boolean }
 const sessions = new Map<number, Session>();
@@ -91,6 +95,7 @@ function createWindow(isQuick = false): BrowserWindow {
   const wc = w.webContents, wcId = wc.id;
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', e => e.preventDefault());
+  w.on('focus', () => { lastTerminal = w; });
   w.on('close', e => {
     const n = paneCounts.get(wcId) ?? 0;
     if (config.confirm_close && n > 1 && !process.env.TERM_NO_CONFIRM) {
@@ -103,10 +108,26 @@ function createWindow(isQuick = false): BrowserWindow {
     for (const [id, s] of sessions) if (s.owner === wc) { sessions.delete(id); try { s.proc.kill(); } catch { /* already gone */ } }
     if (isQuick) quick = undefined;
     // A hidden quick terminal must not keep the app running unseen.
-    else if (!BrowserWindow.getAllWindows().some(x => x !== quick)) quick?.destroy();
+    else if (!terminalWindows().some(x => x !== quick)) quick?.destroy();
+    if (lastTerminal === w) lastTerminal = undefined;
   });
   w.loadFile(join(__dirname, 'index.html'), { query: { quick: isQuick ? '1' : '0' } });
   return w;
+}
+
+function openSettingsWindow() {
+  // The drop-down terminal floats above other windows and would cover the settings.
+  quick?.hide();
+  if (settingsWindow) { settingsWindow.show(); return settingsWindow.focus(); }
+  const w = settingsWindow = new BrowserWindow({
+    width: 780, height: 620, minWidth: 640, minHeight: 420, title: 'Settings', fullscreenable: false, show: false,
+    webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.once('ready-to-show', () => w.show());
+  w.on('closed', () => { settingsWindow = undefined; });
+  w.loadFile(join(__dirname, 'index.html'), { query: { settings: '1' } });
 }
 
 function toggleQuick() {
@@ -140,6 +161,7 @@ function reload() {
   const recolored = config.theme.background !== old.theme.background || config.theme.foreground !== old.theme.foreground;
   if (recolored) applyTheme();
   for (const w of BrowserWindow.getAllWindows()) {
+    if (w === settingsWindow) { w.webContents.send('config', init(false)); continue; }
     const isQuick = !!(w as BrowserWindow & { isQuick?: boolean }).isQuick;
     if (recolored && win32 && !isQuick) w.setTitleBarOverlay({ color: '#00000000', symbolColor: config.theme.foreground, height: 32 });
     if (config.blur !== old.blur || config.opacity !== old.opacity) applyEffects(w);
@@ -213,6 +235,16 @@ ipcMain.handle('set-setting', (_e, key: string, value: unknown) => {
   }
   reload();
 });
+ipcMain.on('settings-window', () => { if (mac) openSettingsWindow(); });
+// Dragging a slider in the settings window shows its effect in the terminals before it is saved.
+ipcMain.on('preview', (e, key: string, value: unknown) => {
+  if (e.sender !== settingsWindow?.webContents || !EDITABLE.includes(key)) return;
+  for (const w of terminalWindows()) w.webContents.send('preview', key, value);
+});
+ipcMain.handle('terminal-size', async () => {
+  const w = lastTerminal ?? terminalWindows().find(x => x !== quick);
+  return w ? w.webContents.executeJavaScript('window.gridSize()') : undefined;
+});
 ipcMain.on('admin-window', () => { if (win32 && !elevated) openAdminWindow(); });
 // The renderer knows the cell size, so it asks for the pixel difference that gives the wanted grid.
 ipcMain.handle('grow-window', (e, dw: number, dh: number) => {
@@ -244,7 +276,17 @@ ipcMain.on('menu', (e, hasSelection: boolean) => {
 
 /** The macOS menu bar. Terminal shortcuts are handled in the page first, so these never steal them. */
 const macMenu = () => Menu.buildFromTemplate([
-  { role: 'appMenu' },
+  { label: APP_NAME, submenu: [
+    { role: 'about' },
+    { type: 'separator' },
+    { label: 'Settings…', accelerator: 'Cmd+,', click: openSettingsWindow },
+    { type: 'separator' },
+    { role: 'services' },
+    { type: 'separator' },
+    { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+    { type: 'separator' },
+    { role: 'quit' },
+  ] },
   { label: 'File', submenu: [
     { label: 'New Window', accelerator: 'Cmd+N', click: () => createWindow() },
     { role: 'close', label: 'Close Window', accelerator: 'Cmd+Shift+W' },
@@ -252,7 +294,7 @@ const macMenu = () => Menu.buildFromTemplate([
   { role: 'editMenu' },
   { role: 'windowMenu' },
 ]);
-const hasWindow = () => BrowserWindow.getAllWindows().some(x => x !== quick);
+const hasWindow = () => terminalWindows().some(x => x !== quick);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

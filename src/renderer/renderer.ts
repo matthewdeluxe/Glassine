@@ -9,7 +9,7 @@ import { settingsPanel } from './settings';
 import type { Api } from '../main/preload';
 import type { Config, Init, Profile } from '../shared';
 
-declare global { interface Window { term: Api } }
+declare global { interface Window { term: Api; gridSize: () => { cols: number; rows: number } } }
 const api = window.term;
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 
@@ -25,6 +25,7 @@ const early = new Map<number, string[]>(); // output that beat the spawn reply
 let nextKey = 1, fontDelta = 0;
 
 const focused = () => panes.get(current.focused)!;
+window.gridSize = () => { const { cols, rows } = focused().term; return { cols, rows }; };
 
 function toast(msg: string) {
   const t = $('#toast');
@@ -394,15 +395,21 @@ async function saveSetting(key: keyof Config, value: string | number | boolean) 
 
 let panel: ReturnType<typeof settingsPanel> | undefined;
 
+function preview(key: string, value: string | number | boolean) {
+  (state.config as unknown as Record<string, unknown>)[key] = value;
+  void applyConfig();
+}
+
 function openSettings() {
+  if (state.platform === 'darwin') return api.settingsWindow();
   const o = $('#overlay');
   const close = () => { panel = undefined; closeOverlay(); focused().term.focus(); };
   panel = settingsPanel({
     state: () => state,
-    preview: (key, value) => { (state.config as unknown as Record<string, unknown>)[key] = value; void applyConfig(); },
+    preview,
     save: saveSetting,
     openFile: () => api.openSettings(),
-    currentSize: () => { const { cols, rows } = focused().term; return { cols, rows }; },
+    currentSize: () => window.gridSize(),
     close,
   });
   o.replaceChildren(panel.element);
@@ -484,6 +491,35 @@ function handleKey(e: KeyboardEvent): boolean {
   return true;
 }
 
+/** The macOS settings window: the same settings page, filling a window without a terminal. */
+async function settingsMain() {
+  state = await api.init();
+  document.title = 'Settings';
+  document.body.classList.add('settingswin');
+  applyStyle();
+  await loadFont(state.config.font_family);
+  const o = $('#overlay');
+  panel = settingsPanel({
+    state: () => state,
+    preview: (key, value) => { preview(key, value); panel?.update(); api.preview(key, value); },
+    save: saveSetting,
+    openFile: () => api.openSettings(),
+    currentSize: () => api.terminalSize(),
+    close: () => api.closeWindow(),
+  });
+  o.replaceChildren(panel.element);
+  o.classList.add('page');
+  o.hidden = false;
+  api.onConfig((next: Init) => {
+    state = next;
+    void applyConfig();
+    if (next.configError) toast(next.configError);
+  });
+  window.addEventListener('keydown', e => { if (e.metaKey && e.code === 'KeyW') { e.preventDefault(); api.closeWindow(); } });
+  panel.focus();
+  if (state.configError) toast(state.configError);
+}
+
 async function main() {
   state = await api.init();
   document.title = state.elevated ? `${state.appName} — Administrator` : state.appName;
@@ -511,6 +547,7 @@ async function main() {
     if (next.configError) toast(next.configError);
   });
   api.onAction(action);
+  api.onPreview(preview);
 
   const q = searchInput();
   q.oninput = () => focused().search.findNext(q.value, { ...searchOpts, incremental: true });
@@ -527,4 +564,4 @@ async function main() {
   await newTab('', undefined, !state.quick);
   if (state.configError) toast(state.configError);
 }
-main();
+if (new URLSearchParams(location.search).has('settings')) settingsMain(); else main();

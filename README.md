@@ -44,7 +44,7 @@ not notarized by Apple, so the first launch is blocked:
 
 On macOS, use Cmd where the table below says Ctrl+Shift (Cmd+T, Cmd+W, Cmd+D, Cmd+F, Cmd+K), with Cmd+Shift for split
 down (D), command palette (P), zoom (Enter), broadcast (I) and blur (U). Move between panes with Cmd+Option+Arrows, and use
-Cmd+1–9 to pick a tab. Settings are in `~/Library/Application Support/Glassine/config.toml`.
+Cmd+1–9 to pick a tab. Settings open in their own window from **Glassine > Settings…** (Cmd+,). Settings are in `~/Library/Application Support/Glassine/config.toml`.
 
 ## Shortcuts (Windows)
 
